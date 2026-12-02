@@ -1090,3 +1090,43 @@ build 36. Version 1.2 with build 36 was submitted to App Review at 15:19:41 UTC
 (490 lessons in 39 courses, SQLite in the description). With 1.1 on sale, the waiting
 keywords were mapped to the custom product pages: `coding` and `ai` to Learn Python,
 `compiler` to Python IDE.
+
+## SQLite table tools and SQL highlighting — 1.2 (37), 2 December 2026
+
+Feedback on build 36: the SQL tab had no syntax colours, and the only way to make or
+change a table was to type SQL. The viewer now has tools for structure, data and files,
+and every one of them shows or records the statement it runs, so the tools teach SQL
+rather than hide it.
+
+- **SQL editor.** The SQL tab uses the code editor with SQL colours (keywords, column
+  types, strings, numbers, comments, quoted names, functions and parameters), line
+  numbers and SQL keys above the keyboard (`SELECT`, `FROM`, `WHERE`, `JOIN`, `COUNT(*)`
+  and punctuation), without the Python completion key. A row of chips inserts table and
+  column names; the statement button inserts ready queries for the table in view (read,
+  filter, count by group, join along its foreign key, insert without the rowid alias,
+  update, delete, create table, add column, index, view, transaction). `.sql` files in
+  projects get the same colours.
+- **Structure.** An empty database offers Create a table, Import data and Add sample
+  tables. The table designer (`DatabaseStructureSheets.swift`) sets each column's type,
+  primary key (composite keys included), AUTOINCREMENT, NOT NULL, UNIQUE, default (a
+  value, NULL, current time or date) and reference with its ON DELETE rule, offers common
+  columns and references in a tap, and shows the `CREATE TABLE`. Schema has Add column
+  (UNIQUE becomes a unique index, since SQLite cannot add a UNIQUE column; NOT NULL
+  without a default and time defaults are refused before they are tried), Add index,
+  per-column Rename, Index and Delete, per-index Delete, and a Table menu: Rename,
+  Duplicate (columns only or with rows, rules kept), Delete all rows, Delete. Each change
+  runs in a savepoint (`SQLiteDatabase.change`), so a failing statement keeps nothing,
+  and goes into SQL history.
+- **Rows.** Data's + menu: New row (the editor now has Add and start another), Sample
+  rows, and Paste or import rows. Sample rows (`SampleData`) come from each column's name
+  and type (people's names, emails, dates, prices, codes, flags…), unique columns get
+  unique values, columns with a default keep it, a rowid alias is left to SQLite and a
+  foreign key takes keys that exist; the preview is exactly what gets added. Touch and hold
+  a row to duplicate or delete it.
+- **Files.** Import data reads CSV, TSV, JSON (an array of objects; null stays NULL) or a
+  SQL script from Files, the project or the clipboard (the system Paste button, so no
+  paste prompt). A script runs in one transaction; a dump with its own BEGIN runs as
+  written, is rolled back if it fails, and foreign keys come back on afterwards. Export
+  adds a table or the whole database as a SQL script (`dumpSQL`: schema, rows as
+  literals that read back exactly, blobs and text with NUL as hex, `sqlite_sequence`,
+  indexes, triggers and views).

@@ -300,14 +300,14 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     // MARK: Statements
 
-    private func connection() throws -> OpaquePointer {
+    func connection() throws -> OpaquePointer {
         guard let handle = lock.withLock({ handle }) else {
             throw SQLiteFailure(message: "The database was closed. Open it again.")
         }
         return handle
     }
 
-    private func failure(_ handle: OpaquePointer) -> SQLiteFailure {
+    func failure(_ handle: OpaquePointer) -> SQLiteFailure {
         let code = sqlite3_errcode(handle) & 0xFF
         if code == SQLITE_INTERRUPT { return SQLiteFailure(message: "Stopped.") }
         var message = String(cString: sqlite3_errmsg(handle))
@@ -533,7 +533,7 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     /// Runs one change that must touch exactly one row, inside a savepoint, so
     /// a key that no longer matches changes nothing.
-    private func changeOne(_ sql: String, bindings: [SQLiteValue?]) throws {
+    func changeOne(_ sql: String, bindings: [SQLiteValue?]) throws {
         let handle = try connection()
         _ = try execute("SAVEPOINT pythilo_edit")
         do {
@@ -762,7 +762,8 @@ final class SQLiteDatabase: @unchecked Sendable {
         var create: [(name: String, type: String)]?
         /// The table column for each CSV column; nil skips that CSV column.
         var targets: [String?]
-        var rows: [[String]]
+        /// Each cell as text; nil is NULL, as JSON null is.
+        var rows: [[String?]]
         var emptyIsNull: Bool
         /// "ABORT", "IGNORE" or "REPLACE".
         var conflict: String
@@ -802,9 +803,10 @@ final class SQLiteDatabase: @unchecked Sendable {
                 sqlite3_clear_bindings(statement)
                 let before = sqlite3_total_changes64(handle)
                 for (position, column) in used.enumerated() {
-                    let text = column.0 < row.count ? row[column.0] : ""
+                    let cell: String? = column.0 < row.count ? row[column.0] : ""
+                    let text = cell ?? ""
                     let value: SQLiteValue
-                    if text.isEmpty, plan.emptyIsNull {
+                    if cell == nil || (text.isEmpty && plan.emptyIsNull) {
                         value = .null
                     } else if types[column.1] == "INTEGER", let number = Int64(text.trimmingCharacters(in: .whitespaces)) {
                         value = .integer(number)
@@ -832,7 +834,7 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     // MARK: Values
 
-    private func value(_ statement: OpaquePointer, _ index: Int32) -> SQLiteValue {
+    func value(_ statement: OpaquePointer, _ index: Int32) -> SQLiteValue {
         switch sqlite3_column_type(statement, index) {
         case SQLITE_INTEGER: return .integer(sqlite3_column_int64(statement, index))
         case SQLITE_FLOAT: return .real(sqlite3_column_double(statement, index))
@@ -846,7 +848,7 @@ final class SQLiteDatabase: @unchecked Sendable {
         }
     }
 
-    private func bind(_ value: SQLiteValue?, at index: Int32, in statement: OpaquePointer) {
+    func bind(_ value: SQLiteValue?, at index: Int32, in statement: OpaquePointer) {
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         switch value ?? .null {
         case .null, .blob: sqlite3_bind_null(statement, index)

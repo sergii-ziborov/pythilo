@@ -9,6 +9,18 @@ enum EditorKeyboardSymbols {
         "def ", "self", "for ", "if ", "return ", "import ", "class ", "==", "!=",
         "+", "-", "*", "/", "%", "<", ">", "@", "\\", "->", ":=", "**",
     ]
+
+    /// SQL's punctuation and the words a query is built from.
+    static let sql = [
+        "    ", "*", ",", ";", "(", ")", "'", "=", ".", "_",
+        "SELECT ", "FROM ", "WHERE ", "AND ", "OR ", "NOT ", "ORDER BY ", "DESC", "GROUP BY ", "LIMIT ",
+        "JOIN ", "ON ", "AS ", "COUNT(*)", "IS NULL", "LIKE ", "IN (", "INSERT INTO ", "VALUES (",
+        "UPDATE ", "SET ", "DELETE FROM ", "CREATE TABLE ", "<", ">", "<=", ">=", "<>", "%", "?",
+    ]
+
+    static func shortcuts(for filePath: String) -> [String] {
+        URL(fileURLWithPath: filePath).pathExtension.lowercased() == "sql" ? sql : shortcuts
+    }
 }
 
 @MainActor
@@ -99,6 +111,8 @@ struct SyntaxCodeEditor: UIViewRepresentable {
     let keyboardBridge: EditorKeyboardBridge?
     let onRequestCompletion: () -> Void
     let onEditorFocus: () -> Void
+    /// Names the text view for UI tests when a screen holds more than one editor.
+    var textViewIdentifier: String?
 
     init(
         text: Binding<String>,
@@ -121,8 +135,10 @@ struct SyntaxCodeEditor: UIViewRepresentable {
         tabletopCodeTabActive: Bool? = nil,
         keyboardBridge: EditorKeyboardBridge? = nil,
         onRequestCompletion: @escaping () -> Void,
-        onEditorFocus: @escaping () -> Void = {}
+        onEditorFocus: @escaping () -> Void = {},
+        textViewIdentifier: String? = nil
     ) {
+        self.textViewIdentifier = textViewIdentifier
         _text = text
         _cursorOffset = cursorOffset
         self.projectID = projectID
@@ -169,6 +185,7 @@ struct SyntaxCodeEditor: UIViewRepresentable {
         textView.smartInsertDeleteType = .no
         textView.spellCheckingType = .no
         textView.accessibilityLabel = "Source code editor"
+        if let textViewIdentifier { textView.accessibilityIdentifier = textViewIdentifier }
         canvas.lineNumberColor = UIColor(AppTheme.muted).withAlphaComponent(0.82)
         canvas.gutterSeparatorColor = UIColor(AppTheme.border)
         canvas.gutterBackgroundColor = UIColor(AppTheme.editor)
@@ -179,6 +196,7 @@ struct SyntaxCodeEditor: UIViewRepresentable {
         connectFocusBridge(to: canvas)
         let keyboardBar = EditorKeyboardAccessoryView(
             usesAppleIntelligence: assistantUsesAppleIntelligence,
+            filePath: filePath,
             onInsert: { [weak coordinator = context.coordinator] symbol in
                 coordinator?.insert(symbol)
             },
@@ -1303,6 +1321,7 @@ fileprivate final class EditorKeyboardAccessoryView: KeyboardShortcutAccessoryVi
 
     init(
         usesAppleIntelligence: Bool,
+        filePath: String,
         onInsert: @escaping (String) -> Void,
         onComplete: @escaping () -> Void,
         onDismiss: @escaping () -> Void
@@ -1310,7 +1329,9 @@ fileprivate final class EditorKeyboardAccessoryView: KeyboardShortcutAccessoryVi
         completeButton = Self.assistantButton(usesAppleIntelligence: usesAppleIntelligence)
         completeButton.accessibilityIdentifier = "editor-complete"
         completeButton.addAction(UIAction { _ in onComplete() }, for: .touchUpInside)
-        let keys = EditorKeyboardSymbols.shortcuts.map { symbol in
+        // Completion knows Python only, so SQL gets the keys without it.
+        let completes = URL(fileURLWithPath: filePath).pathExtension.lowercased() != "sql"
+        let keys = EditorKeyboardSymbols.shortcuts(for: filePath).map { symbol in
             let isTab = symbol.allSatisfy { $0 == " " }
             return KeyboardShortcutAccessoryView.key(
                 title: isTab ? nil : symbol,
@@ -1323,7 +1344,7 @@ fileprivate final class EditorKeyboardAccessoryView: KeyboardShortcutAccessoryVi
             image: "keyboard.chevron.compact.down", label: "Hide keyboard",
             identifier: "editor-keyboard-hide", tint: .systemBlue, action: onDismiss
         )
-        super.init(leading: [completeButton], shortcuts: keys, hide: hide, identifier: "editor-keyboard-accessory")
+        super.init(leading: completes ? [completeButton] : [], shortcuts: keys, hide: hide, identifier: "editor-keyboard-accessory")
     }
 
     @available(*, unavailable)

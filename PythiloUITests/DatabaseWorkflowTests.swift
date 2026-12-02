@@ -63,6 +63,7 @@ final class DatabaseWorkflowTests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
         editor.typeText("SELECT name, price FROM equipment WHERE price > 400 ORDER BY price DESC;")
+        attach(app, "database-sql-keyboard")
         app.buttons["database-run"].tap()
         let status = app.staticTexts["database-run-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
@@ -82,6 +83,108 @@ final class DatabaseWorkflowTests: XCTestCase {
         app.segmentedControls["database-mode"].buttons["Data"].tap()
         XCTAssertTrue(app.staticTexts["database-page"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["database-page"].label.contains("of 4"), app.staticTexts["database-page"].label)
+    }
+
+    /// A table designed column by column, filled with sample rows, changed in
+    /// Schema and queried from a template, without typing SQL.
+    func testDesignATableFillItAndChangeItsColumns() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-openTemplate", "blank", "-freshTemplate", "YES"]
+        app.launch()
+
+        let files = app.buttons["files-button"]
+        XCTAssertTrue(files.waitForExistence(timeout: 30))
+        files.tap()
+        let newFile = app.buttons["New file"]
+        XCTAssertTrue(newFile.waitForExistence(timeout: 5))
+        newFile.tap()
+        let kind = app.segmentedControls["new-item-kind"]
+        XCTAssertTrue(kind.waitForExistence(timeout: 5))
+        kind.buttons["Database"].tap()
+        let path = app.textFields["new-item-path"]
+        path.tap()
+        path.typeText("library")
+        app.buttons["new-item-create"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+
+        // An empty database offers to design a table.
+        let create = app.buttons["database-create-table"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["database-import"].exists)
+        attach(app, "database-empty")
+        create.tap()
+
+        let name = app.textFields["table-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("books")
+        app.buttons["designer-common"].tap()
+        app.buttons["price, real"].tap()
+        app.buttons["designer-common"].tap()
+        app.buttons["created_at, set when added"].tap()
+        XCTAssertTrue(app.staticTexts["price"].waitForExistence(timeout: 5))
+        attach(app, "table-designer")
+        app.buttons["table-create"].tap()
+
+        // The new table opens empty, and sample rows fill it.
+        let picker = app.buttons["database-table-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(picker.label.contains("books"), picker.label)
+        app.buttons["database-add"].tap()
+        app.buttons["database-sample-rows"].tap()
+        let add = app.buttons["sample-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        app.segmentedControls["sample-count"].buttons["50"].tap()
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        attach(app, "sample-rows")
+        add.tap()
+        let page = app.staticTexts["database-page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        XCTAssertTrue(page.wait(for: \.label, toEqual: "1–50 of 50", timeout: 10), page.label)
+        attach(app, "sample-rows-added")
+
+        // Schema adds a column and renames one, through menus.
+        app.segmentedControls["database-mode"].buttons["Schema"].tap()
+        let addColumn = app.buttons["schema-add-column"]
+        XCTAssertTrue(addColumn.waitForExistence(timeout: 5))
+        addColumn.tap()
+        let columnName = app.textFields["column-name"]
+        XCTAssertTrue(columnName.waitForExistence(timeout: 5))
+        columnName.tap()
+        columnName.typeText("rating")
+        attach(app, "add-column")
+        app.buttons["column-add"].tap()
+        XCTAssertTrue(app.buttons["schema-column-rating"].waitForExistence(timeout: 10))
+        app.buttons["schema-column-name"].tap()
+        app.buttons["Rename…"].tap()
+        let rename = app.alerts.textFields.firstMatch
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.clearAndType("title")
+        app.alerts.buttons["Rename"].tap()
+        XCTAssertTrue(app.buttons["schema-column-title"].waitForExistence(timeout: 10))
+        attach(app, "schema-tools")
+
+        // A statement from the menu, coloured, runs as written.
+        app.segmentedControls["database-mode"].buttons["SQL"].tap()
+        let templates = app.buttons["database-templates"]
+        XCTAssertTrue(templates.waitForExistence(timeout: 5))
+        templates.tap()
+        app.buttons["Count by group"].tap()
+        XCTAssertTrue(app.buttons["Insert books"].exists, "table names sit a tap away")
+        app.buttons["database-run"].tap()
+        let status = app.staticTexts["database-run-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("rows") || status.label.contains("row ·"), status.label)
+        XCTAssertFalse(status.label.contains("failed"), status.label)
+        attach(app, "sql-template-run")
+
+        // The whole database exports as SQL.
+        app.buttons["database-actions"].tap()
+        app.buttons["Export"].tap()
+        app.buttons["SQL script"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10) || app.navigationBars["library.sql"].waitForExistence(timeout: 2) || app.buttons["Save to Files"].waitForExistence(timeout: 3))
+        attach(app, "export-sql")
     }
 
     /// Add files opens the Files picker from the drawer and from a folder's menu.
@@ -135,5 +238,15 @@ final class DatabaseWorkflowTests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+}
+
+private extension XCUIElement {
+    func clearAndType(_ text: String) {
+        tap()
+        if let current = value as? String, !current.isEmpty {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        typeText(text)
     }
 }

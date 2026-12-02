@@ -25,6 +25,7 @@ enum SyntaxHighlighter {
         case "json", "ipynb": jsonTokens(in: source)
         case "md", "markdown": markdownTokens(in: source)
         case "html", "htm": htmlTokens(in: source)
+        case "sql": sqlTokens(in: source)
         default: []
         }
     }
@@ -78,6 +79,46 @@ enum SyntaxHighlighter {
         let pattern = #"(?<comment><!--[\s\S]*?-->)|(?<attribute>\{[{%][\s\S]*?[%}]\})|(?<string>"[^"\n]*")|(?<keyword></?[A-Za-z][\w-]*)"#
         return matches(pattern, source: source, groups: [
             ("comment", .comment), ("attribute", .attribute), ("string", .string), ("keyword", .keyword),
+        ])
+    }
+
+    /// SQLite's keywords; a name that is one is quoted when SQL is written.
+    static let sqlKeywordList = [
+        "ABORT", "ACTION", "ADD", "AFTER", "ALL", "ALTER", "ALWAYS", "ANALYZE", "AND", "AS", "ASC", "ATTACH",
+        "AUTOINCREMENT", "BEFORE", "BEGIN", "BETWEEN", "BY", "CASCADE", "CASE", "CAST", "CHECK", "COLLATE",
+        "COLUMN", "COMMIT", "CONFLICT", "CONSTRAINT", "CREATE", "CROSS", "CURRENT_DATE", "CURRENT_TIME",
+        "CURRENT_TIMESTAMP", "CURRENT", "DATABASE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC",
+        "DETACH", "DISTINCT", "DO", "DROP", "EACH", "ELSE", "END", "ESCAPE", "EXCEPT", "EXCLUSIVE", "EXISTS",
+        "EXPLAIN", "FAIL", "FALSE", "FILTER", "FIRST", "FOLLOWING", "FOR", "FOREIGN", "FROM", "FULL",
+        "GENERATED", "GLOB", "GROUP", "HAVING", "IF", "IGNORE", "IMMEDIATE", "IN", "INDEX", "INDEXED",
+        "INITIALLY", "INNER", "INSERT", "INSTEAD", "INTERSECT", "INTO", "IS", "ISNULL", "JOIN", "KEY", "LAST",
+        "LEFT", "LIKE", "LIMIT", "MATCH", "MATERIALIZED", "NATURAL", "NO", "NOT", "NOTHING", "NOTNULL", "NULL",
+        "NULLS", "OF", "OFFSET", "ON", "OR", "ORDER", "OUTER", "OVER", "PARTITION", "PLAN", "PRAGMA",
+        "PRECEDING", "PRIMARY", "QUERY", "RAISE", "RANGE", "RECURSIVE", "REFERENCES", "REGEXP", "REINDEX",
+        "RELEASE", "RENAME", "REPLACE", "RESTRICT", "RETURNING", "RIGHT", "ROLLBACK", "ROWID", "ROWS", "ROW",
+        "SAVEPOINT", "SELECT", "SET", "STORED", "STRICT", "TABLE", "TEMPORARY", "TEMP", "THEN", "TO",
+        "TRANSACTION", "TRIGGER", "TRUE", "UNBOUNDED", "UNION", "UNIQUE", "UPDATE", "USING", "VACUUM",
+        "VALUES", "VIEW", "VIRTUAL", "WHEN", "WHERE", "WINDOW", "WITHOUT", "WITH",
+    ]
+
+    private static let sqlKeywords = sqlKeywordList.joined(separator: "|")
+
+    private static let sqlTypes = [
+        "INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT", "TEXT", "VARCHAR", "CHARACTER", "CHAR", "CLOB",
+        "REAL", "DOUBLE", "FLOAT", "NUMERIC", "DECIMAL", "BOOLEAN", "DATE", "DATETIME", "BLOB", "ANY",
+    ].joined(separator: "|")
+
+    /// Comments, 'strings', "quoted names", keywords, column types, numbers,
+    /// functions and parameters. Keywords and types are matched in any case.
+    private static let sqlExpression: NSRegularExpression? = {
+        let pattern = #"(?<comment>--[^\n]*|/\*[\s\S]*?(?:\*/|\z))|(?<string>[xX]?'(?:''|[^'])*'?)|(?<key>"(?:""|[^"])*"?|`[^`]*`?|\[[^\]\n]*\]?)|(?<keyword>\b(?i:\#(sqlKeywords))\b)|(?<attribute>\b(?i:\#(sqlTypes))\b)|(?<number>\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)\b|\.\d+\b)|(?<type>\b[A-Za-z_]\w*(?=\s*\())|(?<macro>\?\d*|[:@$][A-Za-z_]\w*)"#
+        return try? NSRegularExpression(pattern: pattern)
+    }()
+
+    private static func sqlTokens(in source: String) -> [SyntaxToken] {
+        collect(sqlExpression, source: source, groups: [
+            ("comment", .comment), ("string", .string), ("key", .key), ("keyword", .keyword),
+            ("attribute", .attribute), ("number", .number), ("type", .type), ("macro", .macro),
         ])
     }
 

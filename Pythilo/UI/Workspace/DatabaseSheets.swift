@@ -135,6 +135,8 @@ struct RowEditor: View {
     @State private var working = false
     @State private var sharing: SharedFile?
     @State private var replacing: String?
+    /// Rows added with "Add and start another" while the sheet stays open.
+    @State private var added = 0
 
     private var editable: Bool {
         guard readOnlyReason == nil else { return false }
@@ -168,12 +170,35 @@ struct RowEditor: View {
                         Button("Delete row", role: .destructive) { confirmingDelete = true }
                     }
                 }
+                if edit.isInsert, editable {
+                    Section {
+                        Button("Add and start another", systemImage: "plus.rectangle.on.rectangle") {
+                            working = true
+                            Task {
+                                if let message = await onSave(edit) {
+                                    failure = message
+                                } else {
+                                    failure = nil
+                                    added += 1
+                                    edit = RowEdit.insert(columns: columns)
+                                }
+                                working = false
+                            }
+                        }
+                        .accessibilityIdentifier("database-save-row-next")
+                    } footer: {
+                        if added > 0 {
+                            Text("\(added) row\(added == 1 ? "" : "s") added. Fill in the next one, or Done.")
+                                .accessibilityIdentifier("row-editor-added")
+                        }
+                    }
+                }
             }
             .disabled(working)
             .navigationTitle(edit.isInsert ? "New row in \(table)" : editable ? "Edit row" : "Row")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(editable ? "Cancel" : "Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(editable && added == 0 ? "Cancel" : "Done") { dismiss() } }
                 if editable {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(edit.isInsert ? "Add" : "Save") {
@@ -418,16 +443,21 @@ struct PythonAccessSheet: View {
     }
 }
 
-// MARK: CSV
+// MARK: Import
 
-/// Imports a CSV file into a new or an existing table, all in one transaction.
-struct CSVImportSheet: View {
+/// Imports rows from CSV, TSV or JSON into a new or an existing table, or runs
+/// a SQL script, from a file, the project or the clipboard. Everything goes
+/// in one transaction: an error keeps none of it.
+struct DataImportSheet: View {
     @Bindable var model: WorkspaceModel
     let database: SQLiteDatabase
     let tables: [SQLiteTable]
-    let onDone: (String?) -> Void
+    /// The table to add rows to, or nil to start with a new one.
+    let into: String?
+    let onDone: (_ table: String?, _ message: String?) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    enum Format: String, CaseIterable { case csv = "CSV", json = "JSON", sql = "SQL" }
     private enum Delimiter: String, CaseIterable { case auto = "Auto", comma = "Comma", semicolon = "Semicolon", tab = "Tab" }
     private enum Conflict: String, CaseIterable {
         case abort = "Stop and import nothing", ignore = "Skip that row", replace = "Replace the existing row"
@@ -437,10 +467,12 @@ struct CSVImportSheet: View {
     @State private var sourceName: String?
     @State private var text: String?
     @State private var encodingNote: String?
-    @State private var rows: [[String]] = []
+    @State private var format = Format.csv
+    @State private var rows: [[String?]] = []
+    @State private var jsonKeys: [String] = []
     /// The rows to import and each column's inferred type, worked out once per
-    /// parse, not on every redraw: a CSV file can have many thousands of rows.
-    @State private var dataRows: [[String]] = []
+    /// parse, not on every redraw: a file can have many thousands of rows.
+    @State private var dataRows: [[String?]] = []
     @State private var inferredTypes: [String] = []
     @State private var delimiter = Delimiter.auto
     @State private var header = true
@@ -458,16 +490,19 @@ struct CSVImportSheet: View {
         var found: [String] = []
         func walk(_ nodes: [FileNode]) {
             for node in nodes {
-                if node.isDirectory { walk(node.children) } else if ["csv", "tsv", "txt"].contains((node.name as NSString).pathExtension.lowercased()) { found.append(node.path) }
+                if node.isDirectory { walk(node.children) } else if ["csv", "tsv", "txt", "json", "sql"].contains((node.name as NSString).pathExtension.lowercased()) { found.append(node.path) }
             }
         }
         walk(model.tree)
         return found
     }
 
+    /// Column names: the header line of a CSV file or the keys of JSON objects.
+    private var named: Bool { format == .json || header }
+
     private var csvColumns: [String] {
-        let width = rows.map(\.count).max() ?? 0
-        let names = header ? (rows.first ?? []) : []
+        let width = format == .json ? jsonKeys.count : rows.map(\.count).max() ?? 0
+        let names = format == .json ? jsonKeys : header ? (rows.first ?? []).map { $0 ?? "" } : []
         var used = Set<String>()
         return (0..<width).map { index in
             var name = index < names.count ? names[index].trimmingCharacters(in: .whitespaces) : ""
@@ -480,13 +515,12 @@ struct CSVImportSheet: View {
         }
     }
 
-
-    /// The table column each CSV column goes to; nil leaves it out.
+    /// The table column each source column goes to; nil leaves it out.
     private var targets: [String?] {
         if intoNew { return csvColumns.map { Optional($0) } }
         let writable = existingColumns.filter { !$0.isGenerated }
         return csvColumns.enumerated().map { index, name in
-            if header { return writable.first { $0.name.lowercased() == name.lowercased() }?.name }
+            if named { return writable.first { $0.name.lowercased() == name.lowercased() }?.name }
             return index < writable.count ? writable[index].name : nil
         }
     }
@@ -500,69 +534,111 @@ struct CSVImportSheet: View {
                 return csv == target ? target : "\(csv) → \(target)"
             },
             rows: dataRows.prefix(8).map { row in csvColumns.indices.map { index in
-                let value = index < row.count ? row[index] : ""
+                let cell: String? = index < row.count ? row[index] : ""
+                guard let value = cell else { return .null }
                 return value.isEmpty && emptyIsNull ? .null : .text(value)
             } }
         )
     }
 
+    private var canImport: Bool {
+        guard text != nil else { return false }
+        if format == .sql { return true }
+        return !dataRows.isEmpty && (intoNew ? !newName.trimmingCharacters(in: .whitespaces).isEmpty : !targets.allSatisfy { $0 == nil })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("File") {
-                    Button(sourceName ?? "Choose a file from Files…") { picking = true }
-                        .accessibilityIdentifier("csv-choose")
+                Section {
+                    Button(sourceName ?? "Choose a file from Files…", systemImage: "folder") { picking = true }
+                        .accessibilityIdentifier("import-choose")
                     if !projectFiles.isEmpty {
-                        Menu("Or one from this project") {
+                        Menu {
                             ForEach(projectFiles, id: \.self) { file in
                                 Button(file) { load(model.fileURL(file), name: file) }
                             }
+                        } label: {
+                            Label("A file in this project", systemImage: "doc")
                         }
                     }
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let pasted = strings.first else { return }
+                        Task { @MainActor in take(pasted, name: "Pasted text", fileExtension: nil) }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .accessibilityIdentifier("import-paste")
                     if let encodingNote { Text(encodingNote).font(.system(size: 13)).foregroundStyle(AppTheme.muted) }
+                } header: {
+                    Text("From")
+                } footer: {
+                    Text("CSV or TSV, as a spreadsheet saves or copies it; JSON, an array of objects; or SQL, a script of statements such as a dump.")
                 }
                 if text != nil {
                     Section("Reading") {
-                        Picker("Separator", selection: $delimiter) {
-                            ForEach(Delimiter.allCases, id: \.self) { Text($0.rawValue) }
-                        }
-                        Toggle("First line has column names", isOn: $header)
-                        Toggle("Empty values become NULL", isOn: $emptyIsNull)
-                    }
-                    Section("Into") {
-                        Picker("Table", selection: $intoNew) {
-                            Text("A new table").tag(true)
-                            if !tables.isEmpty { Text("An existing table").tag(false) }
+                        Picker("Format", selection: $format) {
+                            ForEach(Format.allCases, id: \.self) { Text($0.rawValue) }
                         }
                         .pickerStyle(.segmented)
-                        if intoNew {
-                            TextField("Table name", text: $newName)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .accessibilityIdentifier("csv-table-name")
-                        } else {
-                            Picker("Existing table", selection: $existing) {
-                                ForEach(tables) { Text($0.name).tag($0.name) }
+                        .accessibilityIdentifier("import-format")
+                        if format == .csv {
+                            Picker("Separator", selection: $delimiter) {
+                                ForEach(Delimiter.allCases, id: \.self) { Text($0.rawValue) }
                             }
-                            Picker("If a row breaks a key or UNIQUE", selection: $conflict) {
-                                ForEach(Conflict.allCases, id: \.self) { Text($0.rawValue) }
-                            }
-                            if targets.allSatisfy({ $0 == nil }) {
-                                Text(header ? "No CSV column name matches a column of \(existing)." : "\(existing) has no columns to fill.")
-                                    .font(.system(size: 13)).foregroundStyle(AppTheme.coralInk)
-                            }
+                            Toggle("First line has column names", isOn: $header)
+                        }
+                        if format != .sql {
+                            Toggle("Empty values become NULL", isOn: $emptyIsNull)
                         }
                     }
-                    Section {
-                        SQLiteResultGrid(result: preview, onTap: nil)
-                            .frame(height: 260)
-                            .listRowInsets(EdgeInsets())
-                    } header: {
-                        Text("Preview · \(dataRows.count.formatted()) row\(dataRows.count == 1 ? "" : "s")")
-                    } footer: {
-                        Text(intoNew
-                             ? "Column types come from the values: INTEGER or REAL when every value reads as one, otherwise TEXT. Codes such as 007 stay text."
-                             : "SQLite converts each value to the column's type where it can. Everything is imported in one transaction: an error keeps none of it.")
+                    if format == .sql {
+                        Section {
+                            ScrollView([.horizontal, .vertical]) {
+                                HighlightedCode(source: sqlPreview, path: "import.sql", fontSize: 12).fixedSize().padding(.vertical, 4)
+                            }
+                            .frame(height: 220)
+                        } header: {
+                            Text("Script")
+                        } footer: {
+                            Text("Runs against this database in one transaction: if a statement fails, nothing is kept. A script with its own BEGIN and COMMIT, such as a dump, runs as written.")
+                        }
+                    } else {
+                        Section("Into") {
+                            Picker("Table", selection: $intoNew) {
+                                Text("A new table").tag(true)
+                                if !writableTables.isEmpty { Text("An existing table").tag(false) }
+                            }
+                            .pickerStyle(.segmented)
+                            if intoNew {
+                                TextField("Table name", text: $newName)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .accessibilityIdentifier("csv-table-name")
+                            } else {
+                                Picker("Existing table", selection: $existing) {
+                                    ForEach(writableTables) { Text($0.name).tag($0.name) }
+                                }
+                                Picker("If a row breaks a key or UNIQUE", selection: $conflict) {
+                                    ForEach(Conflict.allCases, id: \.self) { Text($0.rawValue) }
+                                }
+                                if targets.allSatisfy({ $0 == nil }) {
+                                    Text(named ? "No column name matches a column of \(existing)." : "\(existing) has no columns to fill.")
+                                        .font(.system(size: 13)).foregroundStyle(AppTheme.coralInk)
+                                }
+                            }
+                        }
+                        Section {
+                            SQLiteResultGrid(result: preview, onTap: nil)
+                                .frame(height: 260)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(AppTheme.editor)
+                        } header: {
+                            Text("Preview · \(dataRows.count.formatted()) row\(dataRows.count == 1 ? "" : "s")")
+                        } footer: {
+                            Text(intoNew
+                                 ? "Column types come from the values: INTEGER or REAL when every value reads as one, otherwise TEXT. Codes such as 007 stay text."
+                                 : "SQLite converts each value to the column's type where it can. Everything is imported in one transaction: an error keeps none of it.")
+                        }
                     }
                 }
                 if let failure {
@@ -571,17 +647,17 @@ struct CSVImportSheet: View {
                 }
             }
             .disabled(working)
-            .navigationTitle("Import CSV")
+            .navigationTitle("Import data")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") { runImport() }
-                        .disabled(text == nil || dataRows.isEmpty || (intoNew ? newName.trimmingCharacters(in: .whitespaces).isEmpty : targets.allSatisfy { $0 == nil }))
+                    Button(format == .sql ? "Run" : "Import") { runImport() }
+                        .disabled(!canImport)
                         .accessibilityIdentifier("csv-import")
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, .text]) { result in
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .json, .plainText, .text, .item]) { result in
                 switch result {
                 case let .success(url):
                     let scoped = url.startAccessingSecurityScopedResource()
@@ -591,11 +667,27 @@ struct CSVImportSheet: View {
                     failure = error.localizedDescription
                 }
             }
+            .onAppear {
+                if let into, writableTables.contains(where: { $0.name == into }) {
+                    intoNew = false
+                    existing = into
+                    loadExisting()
+                }
+            }
+            .onChange(of: format) { reparse() }
             .onChange(of: delimiter) { reparse() }
             .onChange(of: header) { recompute() }
             .onChange(of: existing) { loadExisting() }
-            .onChange(of: intoNew) { if !intoNew, existing.isEmpty { existing = tables.first?.name ?? "" }; loadExisting() }
+            .onChange(of: intoNew) { if !intoNew, existing.isEmpty { existing = writableTables.first?.name ?? "" }; loadExisting() }
         }
+    }
+
+    private var writableTables: [SQLiteTable] { tables.filter { $0.kind == "table" } }
+
+    private var sqlPreview: String {
+        guard let text else { return "" }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.prefix(60).map { $0.count > 240 ? $0.prefix(240) + "…" : $0 }.joined(separator: "\n") + (lines.count > 60 ? "\n-- … \((lines.count - 60).formatted()) more lines" : "")
     }
 
     private func load(_ url: URL, name: String) {
@@ -605,42 +697,84 @@ struct CSVImportSheet: View {
         }
         var bytes = data
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes.removeFirst(3) }
-        if let decoded = String(data: bytes, encoding: .utf8) {
-            text = decoded
-            encodingNote = "Read as UTF-8."
-        } else if let decoded = String(data: bytes, encoding: .windowsCP1252) {
-            text = decoded
-            encodingNote = "Not UTF-8, so read as Windows Latin-1. Check accented letters in the preview."
-        } else {
-            failure = "\(name) is not text."
+        if bytes.starts(with: Array(SQLiteDatabase.header)) {
+            failure = "\(name) is a SQLite database, not text. Add it to the project with Add files, or attach it in SQL."
             return
         }
+        if let decoded = String(data: bytes, encoding: .utf8) {
+            encodingNote = "Read as UTF-8."
+            take(decoded, name: name, fileExtension: url.pathExtension.lowercased())
+        } else if let decoded = String(data: bytes, encoding: .windowsCP1252) {
+            encodingNote = "Not UTF-8, so read as Windows Latin-1. Check accented letters in the preview."
+            take(decoded, name: name, fileExtension: url.pathExtension.lowercased())
+        } else {
+            failure = "\(name) is not text."
+        }
+    }
+
+    private func take(_ decoded: String, name: String, fileExtension: String?) {
+        if fileExtension == nil { encodingNote = nil }
+        text = decoded
         sourceName = name
-        if newName.isEmpty {
-            newName = ((name as NSString).lastPathComponent as NSString).deletingPathExtension
-                .replacingOccurrences(of: #"[^A-Za-z0-9_]"#, with: "_", options: .regularExpression)
+        if newName.isEmpty || fileExtension == nil {
+            let stem = ((name as NSString).lastPathComponent as NSString).deletingPathExtension
+            newName = fileExtension == nil ? "pasted" : stem.replacingOccurrences(of: #"[^A-Za-z0-9_]"#, with: "_", options: .regularExpression)
         }
         failure = nil
-        reparse()
+        let guessed = Self.guessFormat(decoded, fileExtension: fileExtension)
+        if guessed == format { reparse() } else { format = guessed }
+    }
+
+    static func guessFormat(_ text: String, fileExtension: String?) -> Format {
+        switch fileExtension {
+        case "json": return .json
+        case "sql": return .sql
+        case "csv", "tsv": return .csv
+        default: break
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("[") || trimmed.hasPrefix("{"), (try? JSONRows.parse(trimmed)) != nil { return .json }
+        if trimmed.range(of: #"^(--|/\*|(CREATE|INSERT|BEGIN|PRAGMA|DROP|ALTER|UPDATE|DELETE|WITH|REPLACE)\b)"#, options: [.regularExpression, .caseInsensitive]) != nil { return .sql }
+        return .csv
     }
 
     private func reparse() {
-        guard let text else { rows = []; return }
-        let separator: Character = switch delimiter {
-        case .auto: CSV.guessDelimiter(text)
-        case .comma: ","
-        case .semicolon: ";"
-        case .tab: "\t"
+        guard let text else { rows = []; recompute(); return }
+        switch format {
+        case .csv:
+            let separator: Character = switch delimiter {
+            case .auto: CSV.guessDelimiter(text)
+            case .comma: ","
+            case .semicolon: ";"
+            case .tab: "\t"
+            }
+            rows = CSV.parse(text, delimiter: separator).map { $0.map(Optional.some) }
+            jsonKeys = []
+            failure = nil
+        case .json:
+            do {
+                let parsed = try JSONRows.parse(text)
+                jsonKeys = parsed.columns
+                rows = parsed.rows
+                failure = nil
+            } catch {
+                jsonKeys = []
+                rows = []
+                failure = error.localizedDescription
+            }
+        case .sql:
+            rows = []
+            jsonKeys = []
+            failure = nil
         }
-        rows = CSV.parse(text, delimiter: separator)
         recompute()
     }
 
     private func recompute() {
-        dataRows = header ? Array(rows.dropFirst()) : rows
-        let width = rows.map(\.count).max() ?? 0
+        dataRows = format == .csv && header ? Array(rows.dropFirst()) : rows
+        let width = csvColumns.count
         let data = dataRows
-        inferredTypes = (0..<width).map { index in CSV.inferType(data.map { index < $0.count ? $0[index] : "" }) }
+        inferredTypes = (0..<width).map { index in CSV.inferType(data.compactMap { index < $0.count ? $0[index] : "" }) }
     }
 
     private func loadExisting() {
@@ -652,6 +786,21 @@ struct CSVImportSheet: View {
     }
 
     private func runImport() {
+        if format == .sql, let script = text {
+            working = true
+            Task {
+                defer { working = false }
+                do {
+                    let result = try await database.perform { try $0.importSQL(script) }
+                    model.reloadTree()
+                    onDone(nil, "\(result.statements.formatted()) statement\(result.statements == 1 ? "" : "s") ran, \(result.changes.formatted()) row\(result.changes == 1 ? "" : "s") changed.")
+                    dismiss()
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+            return
+        }
         let table = intoNew ? newName.trimmingCharacters(in: .whitespaces) : existing
         let data = dataRows
         let columns = csvColumns
@@ -664,14 +813,16 @@ struct CSVImportSheet: View {
             return
         }
         let plan = SQLiteDatabase.CSVImport(table: table, create: create, targets: targets, rows: data, emptyIsNull: emptyIsNull,
-                                            conflict: intoNew ? "ABORT" : conflict.sql, firstLine: header ? 2 : 1)
+                                            conflict: intoNew ? "ABORT" : conflict.sql, firstLine: format == .csv && header ? 2 : 1)
         working = true
         Task {
             defer { working = false }
             do {
-                _ = try await database.perform { try $0.importCSV(plan) }
+                let result = try await database.perform { try $0.importCSV(plan) }
                 model.reloadTree()
-                onDone(table)
+                onDone(table, result.skipped > 0
+                       ? "\(result.inserted.formatted()) rows imported; \(result.skipped.formatted()) skipped because they broke a key or a UNIQUE rule."
+                       : "\(result.inserted.formatted()) row\(result.inserted == 1 ? "" : "s") imported into \(table).")
                 dismiss()
             } catch {
                 failure = error.localizedDescription

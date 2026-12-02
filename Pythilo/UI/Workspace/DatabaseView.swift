@@ -38,7 +38,9 @@ struct DatabaseView: View {
     @State private var indexes: [SQLiteIndex] = []
 
     @State private var query = ""
-    @State private var selection: TextSelection?
+    @State private var sqlSelection = NSRange(location: 0, length: 0)
+    @State private var sqlCursor = 0
+    @StateObject private var sqlKeys = EditorKeyboardBridge()
     @State private var running = false
     @State private var lastRun: SQLiteScriptOutcome?
     @State private var lastSQL = ""
@@ -48,7 +50,16 @@ struct DatabaseView: View {
     @State private var editing: RowEdit?
     @State private var sharing: SharedFile?
     @State private var showingPython = false
-    @State private var showingCSV = false
+    @State private var importing: ImportRequest?
+    @State private var designing = false
+    @State private var addingColumn = false
+    @State private var indexing: IndexRequest?
+    @State private var sampling = false
+    @State private var schemaColumns: [String: [SQLiteColumn]] = [:]
+    @State private var prompt: NamePrompt?
+    @State private var promptText = ""
+    @State private var confirming: Confirmation?
+    @State private var toast: String?
     @State private var notice: Notice?
     @State private var busy: String?
     @State private var confirmingSnapshot = false
@@ -59,6 +70,49 @@ struct DatabaseView: View {
         let id = UUID()
         let title: String
         let message: String
+    }
+
+    struct ImportRequest: Identifiable {
+        let id = UUID()
+        let into: String?
+    }
+
+    struct IndexRequest: Identifiable {
+        let id = UUID()
+        let columns: [String]
+    }
+
+    /// A name to type: a table or column renamed, or a table copied.
+    enum NamePrompt: Identifiable {
+        case renameTable(String), renameColumn(table: String, column: String), duplicateTable(String)
+        var id: String {
+            switch self {
+            case let .renameTable(table): "rename-\(table)"
+            case let .renameColumn(table, column): "rename-\(table)-\(column)"
+            case let .duplicateTable(table): "copy-\(table)"
+            }
+        }
+        var title: String {
+            switch self {
+            case let .renameTable(table): "Rename \(table)"
+            case let .renameColumn(_, column): "Rename \(column)"
+            case let .duplicateTable(table): "Duplicate \(table)"
+            }
+        }
+    }
+
+    /// Something that throws data away, asked about first.
+    enum Confirmation: Identifiable {
+        case dropTable(SQLiteTable), emptyTable(String), dropColumn(table: String, column: String), dropIndex(String), deleteRow(Int)
+        var id: String {
+            switch self {
+            case let .dropTable(table): "drop-\(table.name)"
+            case let .emptyTable(table): "empty-\(table)"
+            case let .dropColumn(table, column): "drop-\(table)-\(column)"
+            case let .dropIndex(index): "drop-index-\(index)"
+            case let .deleteRow(row): "delete-row-\(row)"
+            }
+        }
     }
 
     private var table: SQLiteTable? { tables.first { $0.name == selected } }
@@ -80,10 +134,20 @@ struct DatabaseView: View {
                 ContentUnavailableView {
                     Label("No tables yet", systemImage: "tablecells")
                 } description: {
-                    Text("Create one in the SQL tab, import a CSV file, or run python manage.py migrate in a Django project.")
+                    Text(readOnly
+                         ? "This database has no tables. Unlock it to create one."
+                         : "Design a table column by column, import CSV, JSON or SQL, or write SQL yourself. In a Django project, python manage.py migrate makes the tables.")
                 } actions: {
+                    if !readOnly {
+                        Button("Create a table") { openDesigner() }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("database-create-table")
+                        Button("Import data") { importing = ImportRequest(into: nil) }
+                            .accessibilityIdentifier("database-import")
+                        Button("Add sample tables") { addSampleTables() }
+                            .accessibilityIdentifier("database-sample-tables")
+                    }
                     Button("Write SQL") { mode = .sql }
-                    if !readOnly { Button("Import CSV") { showingCSV = true } }
                 }
             } else {
                 switch mode {
@@ -116,14 +180,77 @@ struct DatabaseView: View {
         .sheet(isPresented: $showingPython) {
             PythonAccessSheet(model: model, path: path, tables: tables.map(\.name))
         }
-        .sheet(isPresented: $showingCSV) {
+        .sheet(item: $importing) { request in
             if let database {
-                CSVImportSheet(model: model, database: database, tables: tables.filter { $0.kind == "table" }) { imported in
-                    if let imported { selected = imported }
+                DataImportSheet(model: model, database: database, tables: tables, into: request.into) { imported, message in
+                    if let imported { selected = imported; mode = .data }
                     offset = 0
+                    reload()
+                    if let message { show(message) }
+                }
+            }
+        }
+        .sheet(isPresented: $designing) {
+            TableDesignerSheet(tables: tables, schema: schemaColumns) { sql, name in
+                await runChange(sql) {
+                    selected = name
+                    mode = .data
+                    offset = 0
+                    show("Created \(name).")
+                }
+            } onOpenInSQL: { sql in
+                query = sql
+                mode = .sql
+            }
+        }
+        .sheet(isPresented: $addingColumn) {
+            if let table = selected {
+                AddColumnSheet(table: table, existing: columns, tables: tables, schema: schemaColumns) { sql in
+                    await runChange(sql) { show("Column added.") }
+                }
+            }
+        }
+        .sheet(item: $indexing) { request in
+            if let table = selected {
+                IndexSheet(table: table, columns: columns, existing: indexes, onCreate: { sql in
+                    await runChange(sql) { show("Index created.") }
+                }, chosen: request.columns)
+            }
+        }
+        .sheet(isPresented: $sampling) {
+            if let database, let table {
+                SampleRowsSheet(database: database, table: table) { result in
+                    show(result.skipped > 0
+                         ? "Added \(result.inserted.formatted()) rows; \(result.skipped.formatted()) skipped because they repeated a unique value."
+                         : "Added \(result.inserted.formatted()) row\(result.inserted == 1 ? "" : "s").")
                     reload()
                 }
             }
+        }
+        .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { request in
+            TextField("Name", text: $promptText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            switch request {
+            case .duplicateTable:
+                Button("With its rows") { finish(request, withRows: true) }
+                Button("Columns only") { finish(request, withRows: false) }
+            default:
+                Button("Rename") { finish(request, withRows: false) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            switch request {
+            case .renameTable: Text("SQL that names the old table, in views, triggers and Python, has to change too. References from other tables follow.")
+            case .renameColumn: Text("Indexes, references and triggers follow the new name. SQL elsewhere that names the old one has to change.")
+            case .duplicateTable: Text("A new table with the same columns and rules. Indexes and triggers stay with the original.")
+            }
+        }
+        .confirmationDialog(confirmationTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { item in
+            Button(confirmationAction(item), role: .destructive) { confirm(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(confirmationMessage(item))
         }
         .alert(item: $notice) { notice in
             Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .cancel(Text("OK")))
@@ -149,6 +276,22 @@ struct DatabaseView: View {
                     .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 14))
             }
         }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                Label(toast, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppTheme.primary)
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .background(AppTheme.raised, in: Capsule())
+                    .overlay { Capsule().stroke(AppTheme.border) }
+                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                    .padding(.bottom, 64)
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityIdentifier("database-toast")
+            }
+        }
+        .animation(.snappy, value: toast)
     }
 
     // MARK: Header
@@ -163,6 +306,10 @@ struct DatabaseView: View {
                         } label: {
                             Label(table.name, systemImage: table.kind == "view" ? "eye" : selected == table.name ? "checkmark" : "tablecells")
                         }
+                    }
+                    if !readOnly, database != nil {
+                        Divider()
+                        Button("New table…", systemImage: "plus") { openDesigner() }
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -184,7 +331,7 @@ struct DatabaseView: View {
                     .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 9))
                     .overlay { RoundedRectangle(cornerRadius: 9).stroke(AppTheme.border) }
                 }
-                .disabled(tables.isEmpty)
+                .disabled(tables.isEmpty && (readOnly || database == nil))
                 .accessibilityLabel("Table: \(selected ?? "none")")
                 .accessibilityIdentifier("database-table-picker")
                 Spacer(minLength: 4)
@@ -221,21 +368,35 @@ struct DatabaseView: View {
 
     private var actionsMenu: some View {
         Menu {
-            Button("Use from Python", systemImage: "chevron.left.forwardslash.chevron.right") { showingPython = true }
-            Button("Import CSV…", systemImage: "tablecells.badge.ellipsis") { showingCSV = true }
-                .disabled(readOnly || database == nil)
-            if let table = selected {
-                Menu("Export \(table)") {
-                    ForEach(SQLiteDatabase.ExportFormat.allCases, id: \.self) { format in
-                        Button("As \(format.rawValue)") { exportTable(table, format: format) }
+            if !readOnly, database != nil {
+                Button("New table…", systemImage: "tablecells.badge.ellipsis") { openDesigner() }
+                Button("Import data…", systemImage: "square.and.arrow.down") { importing = ImportRequest(into: nil) }
+            }
+            Menu {
+                if let table = selected {
+                    Section(table) {
+                        ForEach(SQLiteDatabase.ExportFormat.allCases, id: \.self) { format in
+                            Button(format.rawValue) { exportTable(table, format: format) }
+                        }
+                        if self.table?.kind == "table" {
+                            Button("SQL") { exportSQL(tables: [table], name: table) }
+                        }
                     }
                 }
+                Section("The whole database") {
+                    Button("SQL script") {
+                        exportSQL(tables: nil, name: ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                    }
+                    Button("Database file…") {
+                        if inTransaction { confirmingSnapshot = true } else { exportSnapshot() }
+                    }
+                }
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
             }
-            Button("Export snapshot…", systemImage: "square.and.arrow.up") {
-                if inTransaction { confirmingSnapshot = true } else { exportSnapshot() }
-            }
-            Button("Check integrity", systemImage: "checkmark.shield") { checkIntegrity() }
             Divider()
+            Button("Use from Python", systemImage: "chevron.left.forwardslash.chevron.right") { showingPython = true }
+            Button("Check integrity", systemImage: "checkmark.shield") { checkIntegrity() }
             Button("Open in the terminal", systemImage: "terminal") {
                 model.panel = .terminal
                 model.runTerminal("sqlite3 \(shellQuoted(path))")
@@ -286,12 +447,22 @@ struct DatabaseView: View {
                         .accessibilityLabel("Clear filter")
                 }
                 if canEdit {
-                    Button {
-                        editing = RowEdit.insert(columns: columns)
-                    } label: { Label("Add row", systemImage: "plus") }
-                        .labelStyle(.iconOnly)
-                        .frame(width: 36, height: 36)
-                        .accessibilityIdentifier("database-add-row")
+                    Menu {
+                        Button("New row…", systemImage: "plus.rectangle") { editing = RowEdit.insert(columns: columns) }
+                            .accessibilityIdentifier("database-add-row")
+                        Button("Sample rows…", systemImage: "wand.and.stars") { sampling = true }
+                            .accessibilityIdentifier("database-sample-rows")
+                        Button("Paste or import rows…", systemImage: "doc.on.clipboard") { importing = ImportRequest(into: selected) }
+                            .accessibilityIdentifier("database-import-rows")
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(AppTheme.blue)
+                            .frame(width: 40, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Add rows")
+                    .accessibilityIdentifier("database-add")
                 }
             }
             .font(.system(size: 15))
@@ -314,7 +485,9 @@ struct DatabaseView: View {
                 sortColumn: sortColumn,
                 ascending: ascending,
                 onSort: sort,
-                onTap: { index in startEditing(index) }
+                onTap: { index in startEditing(index) },
+                onDuplicate: canEdit ? { index in duplicateRow(index) } : nil,
+                onDelete: canEdit ? { index in confirming = .deleteRow(index) } : nil
             )
             .overlay(alignment: .top) {
                 if loading { ProgressView().padding(8) }
@@ -379,14 +552,20 @@ struct DatabaseView: View {
                             .font(.system(size: 13))
                             .foregroundStyle(database?.foreignKeysEnforced == true ? AppTheme.secondary : AppTheme.coralInk)
                     }
+                    if !readOnly { structureTools(table) }
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(columns) { column in
-                            columnRow(column)
+                            columnItem(column, table: table)
                             Rectangle().fill(AppTheme.border).frame(height: 1)
                         }
                     }
                     .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10))
                     .overlay { RoundedRectangle(cornerRadius: 10).stroke(AppTheme.border) }
+                    if !readOnly, table.kind == "table" {
+                        Text("Tap a column to rename it, index it or delete it.")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(AppTheme.muted)
+                    }
                     if !foreignKeys.isEmpty {
                         Text("Foreign keys").sectionLabel()
                         ForEach(foreignKeys) { key in
@@ -395,22 +574,42 @@ struct DatabaseView: View {
                                 .textSelection(.enabled)
                         }
                     }
-                    if !indexes.isEmpty {
+                    if !indexes.isEmpty || (!readOnly && table.kind == "table") {
                         Text("Indexes").sectionLabel()
+                        if indexes.isEmpty {
+                            Text("None yet. An index makes searching, sorting and joining by its columns fast.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(AppTheme.muted)
+                        }
                         ForEach(indexes) { index in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(index.name)\(index.unique ? "  ·  unique" : "")\(index.origin == "pk" ? "  ·  primary key" : index.origin == "u" ? "  ·  from UNIQUE" : "")")
-                                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                                Text("(" + index.columns.joined(separator: ", ") + ")")
-                                    .font(.system(size: 12.5, design: .monospaced))
-                                    .foregroundStyle(AppTheme.secondary)
+                            if !readOnly, index.origin == "c" {
+                                Menu {
+                                    Section(index.name) {
+                                        if let sql = index.sql {
+                                            Button("Open in SQL", systemImage: "chevron.left.forwardslash.chevron.right") { query = sql + ";"; mode = .sql }
+                                        }
+                                        Button("Delete index…", systemImage: "trash", role: .destructive) { confirming = .dropIndex(index.name) }
+                                    }
+                                } label: {
+                                    indexRow(index, menu: true)
+                                }
+                                .accessibilityIdentifier("schema-index-\(index.name)")
+                            } else {
+                                indexRow(index, menu: false)
                             }
                         }
                     }
-                    Text("CREATE statement").sectionLabel()
-                    Text(table.sql)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .textSelection(.enabled)
+                    HStack {
+                        Text("CREATE statement").sectionLabel()
+                        Spacer()
+                        Button("Open in SQL") {
+                            query = table.sql + ";"
+                            mode = .sql
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .accessibilityIdentifier("schema-open-sql")
+                    }
+                    HighlightedCode(source: table.sql, path: "schema.sql", fontSize: 12.5)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10))
@@ -418,6 +617,84 @@ struct DatabaseView: View {
             }
             .padding(12)
         }
+    }
+
+    /// Add column, Add index, and what can be done to the whole table.
+    private func structureTools(_ table: SQLiteTable) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if table.kind == "table" {
+                    Button { openAddColumn() } label: { toolLabel("Add column", "plus") }
+                        .buttonStyle(.app)
+                        .accessibilityIdentifier("schema-add-column")
+                    Button { indexing = IndexRequest(columns: []) } label: { toolLabel("Add index", "bolt") }
+                        .buttonStyle(.app)
+                        .accessibilityIdentifier("schema-add-index")
+                }
+                Menu {
+                    if table.kind == "table" {
+                        Button("Rename…", systemImage: "pencil") { ask(.renameTable(table.name), suggesting: table.name) }
+                        Button("Duplicate…", systemImage: "plus.square.on.square") { ask(.duplicateTable(table.name), suggesting: table.name + "_copy") }
+                        Button("Sample rows…", systemImage: "wand.and.stars") { sampling = true }
+                        Divider()
+                        Button("Delete all rows…", systemImage: "eraser", role: .destructive) { confirming = .emptyTable(table.name) }
+                    }
+                    Button(table.kind == "view" ? "Delete view…" : "Delete table…", systemImage: "trash", role: .destructive) { confirming = .dropTable(table) }
+                } label: {
+                    toolLabel(table.kind == "view" ? "View" : "Table", "ellipsis.circle")
+                }
+                .accessibilityIdentifier("schema-table-menu")
+            }
+        }
+    }
+
+    private func toolLabel(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.system(size: 13.5, weight: .semibold))
+            .foregroundStyle(AppTheme.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(AppTheme.panel, in: Capsule())
+            .overlay { Capsule().stroke(AppTheme.border) }
+    }
+
+    @ViewBuilder
+    private func columnItem(_ column: SQLiteColumn, table: SQLiteTable) -> some View {
+        if !readOnly, table.kind == "table" {
+            Menu {
+                Section(column.name) {
+                    Button("Rename…", systemImage: "pencil") { ask(.renameColumn(table: table.name, column: column.name), suggesting: column.name) }
+                    Button("Add an index on it…", systemImage: "bolt") { indexing = IndexRequest(columns: [column.name]) }
+                    Button("Copy name", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = column.name
+                        show("Copied \(column.name).")
+                    }
+                    Button("Delete column…", systemImage: "trash", role: .destructive) { confirming = .dropColumn(table: table.name, column: column.name) }
+                }
+            } label: {
+                columnRow(column, menu: true)
+            }
+            .accessibilityIdentifier("schema-column-\(column.name)")
+        } else {
+            columnRow(column, menu: false)
+        }
+    }
+
+    private func indexRow(_ index: SQLiteIndex, menu: Bool) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(index.name)\(index.unique ? "  ·  unique" : "")\(index.origin == "pk" ? "  ·  primary key" : index.origin == "u" ? "  ·  from UNIQUE" : "")")
+                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AppTheme.primary)
+                Text("(" + index.columns.joined(separator: ", ") + ")")
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .foregroundStyle(AppTheme.secondary)
+            }
+            Spacer(minLength: 4)
+            if menu { Image(systemName: "ellipsis").foregroundStyle(AppTheme.muted).padding(.top, 3) }
+        }
+        .contentShape(Rectangle())
+        .multilineTextAlignment(.leading)
     }
 
     private var identityDescription: String {
@@ -436,17 +713,25 @@ struct DatabaseView: View {
             .background(AppTheme.violet.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
     }
 
-    private func columnRow(_ column: SQLiteColumn) -> some View {
+    private func columnRow(_ column: SQLiteColumn, menu: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Image(systemName: column.primaryKey > 0 ? "key.fill" : column.isGenerated ? "function" : "circle.fill")
                     .font(.system(size: column.primaryKey > 0 || column.isGenerated ? 11 : 5))
                     .foregroundStyle(column.primaryKey > 0 ? AppTheme.amber : AppTheme.muted)
                     .frame(width: 14)
-                Text(column.name).font(.system(size: 14, weight: .semibold, design: .monospaced))
+                Text(column.name)
+                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AppTheme.primary)
                 Spacer()
                 Text(column.type.isEmpty ? "any" : column.type)
                     .font(.system(size: 12, design: .monospaced)).foregroundStyle(AppTheme.violet)
+                if menu {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.muted)
+                        .frame(width: 18)
+                }
             }
             let details = [
                 column.primaryKey > 0 ? (identity.keyExpressions.count > 1 || columns.filter { $0.primaryKey > 0 }.count > 1 ? "primary key, part \(column.primaryKey)" : "primary key") : nil,
@@ -464,6 +749,8 @@ struct DatabaseView: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .multilineTextAlignment(.leading)
     }
 
     // MARK: SQL
@@ -481,32 +768,42 @@ struct DatabaseView: View {
 
     /// The selected text, when there is a selection: Run runs only that.
     private var selectedSQL: String? {
-        guard let selection, case let .selection(range) = selection.indices, !range.isEmpty,
-              range.lowerBound >= query.startIndex, range.upperBound <= query.endIndex else { return nil }
-        let text = String(query[range])
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        let text = query as NSString
+        guard sqlSelection.length > 0, NSMaxRange(sqlSelection) <= text.length else { return nil }
+        let picked = text.substring(with: sqlSelection)
+        return picked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : picked
     }
+
+    private var showsResult: Bool { lastRun?.result.isQuery == true }
 
     private var sqlPane: some View {
         VStack(spacing: 0) {
-            TextEditor(text: $query, selection: $selection)
-                .font(.system(size: 14, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 90, maxHeight: 160)
-                .padding(8)
-                .background(AppTheme.panel)
-                .overlay(alignment: .topLeading) {
-                    if query.isEmpty {
-                        Text("SELECT * FROM \(selected.map(SQLiteDatabase.quote) ?? "table") LIMIT 20;")
-                            .font(.system(size: 14, design: .monospaced))
-                            .foregroundStyle(AppTheme.muted)
-                            .padding(.horizontal, 13).padding(.vertical, 16)
-                            .allowsHitTesting(false)
-                    }
+            SyntaxCodeEditor(
+                text: $query,
+                cursorOffset: $sqlCursor,
+                filePath: path + ".query.sql",
+                isEditable: true,
+                onSelectionChange: { sqlSelection = $0 },
+                tracksTyping: false,
+                wrapsLines: true,
+                navigationTarget: nil,
+                keyboardBridge: sqlKeys,
+                onRequestCompletion: {},
+                textViewIdentifier: "database-sql"
+            )
+            .environment(\.codeEditorChrome, CodeEditorChrome())
+            .frame(minHeight: 120, maxHeight: showsResult ? 200 : .infinity)
+            .overlay(alignment: .topLeading) {
+                if query.isEmpty {
+                    Text("SELECT * FROM \(selected.map { SQLiteDDL.name($0) } ?? "table") LIMIT 20;")
+                        .font(.system(size: 14, design: .monospaced))
+                        .foregroundStyle(AppTheme.muted)
+                        .padding(.leading, 54).padding(.top, 16)
+                        .allowsHitTesting(false)
                 }
-                .accessibilityIdentifier("database-sql")
+            }
+            Rectangle().fill(AppTheme.border).frame(height: 1)
+            if !tables.isEmpty { namesBar }
             HStack(spacing: 6) {
                 Menu {
                     if history.isEmpty { Text("Nothing run yet") }
@@ -517,6 +814,23 @@ struct DatabaseView: View {
                     Image(systemName: "clock.arrow.circlepath").frame(width: 40, height: 40).contentShape(Rectangle())
                 }
                 .accessibilityLabel("History")
+                Menu {
+                    let templates = SQLiteDDL.templates(table: selected, columns: columns, foreignKeys: foreignKeys, withoutRowID: table?.withoutRowID ?? false)
+                    Section("Rows") {
+                        ForEach(templates.prefix(7)) { template in
+                            Button(template.title, systemImage: template.symbol) { insertTemplate(template.sql) }
+                        }
+                    }
+                    Section("Structure") {
+                        ForEach(templates.dropFirst(7)) { template in
+                            Button(template.title, systemImage: template.symbol) { insertTemplate(template.sql) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "text.badge.plus").frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Insert a statement")
+                .accessibilityIdentifier("database-templates")
                 Menu {
                     Button("Save as .sql…", systemImage: "square.and.arrow.down") {
                         sqlFileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension + ".sql"
@@ -537,6 +851,8 @@ struct DatabaseView: View {
                             }
                         }
                     }
+                    Button("Clear", systemImage: "xmark.circle") { query = "" }
+                        .disabled(query.isEmpty)
                 } label: {
                     Image(systemName: "doc.text").frame(width: 40, height: 40).contentShape(Rectangle())
                 }
@@ -569,7 +885,7 @@ struct DatabaseView: View {
                     .accessibilityIdentifier("database-run")
                 }
             }
-            .padding(.horizontal, 8).padding(.vertical, 4)
+            .padding(.horizontal, 8).padding(.vertical, 2)
             if let lastRun {
                 Text(runSummary(lastRun))
                     .font(.system(size: 13, design: .monospaced))
@@ -582,10 +898,53 @@ struct DatabaseView: View {
             Rectangle().fill(AppTheme.border).frame(height: 1)
             if let lastRun, lastRun.result.isQuery {
                 SQLiteResultGrid(result: lastRun.result, onTap: nil)
-            } else {
-                Spacer()
             }
         }
+    }
+
+    /// Table and column names, a tap from the editor.
+    private var namesBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tables) { item in
+                    nameChip(item.name, symbol: item.kind == "view" ? "eye" : "tablecells", tint: AppTheme.blue)
+                }
+                if !columns.isEmpty {
+                    Rectangle().fill(AppTheme.border).frame(width: 1, height: 18).padding(.horizontal, 2)
+                    ForEach(columns) { column in
+                        nameChip(column.name, symbol: nil, tint: AppTheme.violet)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .frame(height: 42)
+        .accessibilityIdentifier("database-names")
+    }
+
+    private func nameChip(_ name: String, symbol: String?, tint: Color) -> some View {
+        Button {
+            sqlKeys.insertSymbol(SQLiteDDL.name(name))
+        } label: {
+            HStack(spacing: 4) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint) }
+                Text(name)
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .foregroundStyle(symbol == nil ? tint : AppTheme.primary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(AppTheme.panel, in: Capsule())
+            .overlay { Capsule().stroke(AppTheme.border) }
+        }
+        .buttonStyle(.app)
+        .accessibilityLabel("Insert \(name)")
+    }
+
+    private func insertTemplate(_ sql: String) {
+        let kept = query.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        query = kept.isEmpty ? sql : kept + "\n\n" + sql
     }
 
     private func runSummary(_ run: SQLiteScriptOutcome) -> String {
@@ -741,6 +1100,7 @@ struct DatabaseView: View {
     private func runQuery() {
         guard let database else { return }
         let sql = selectedSQL ?? query
+        sqlKeys.dismissKeyboard()
         running = true
         Task {
             let outcome = (try? await database.perform { $0.runScript(sql, limit: Self.previewLimit) }) ?? SQLiteScriptOutcome(failure: "The database was closed.")
@@ -794,14 +1154,19 @@ struct DatabaseView: View {
     private func exportResult(format: SQLiteDatabase.ExportFormat) {
         let sql = lastSQL
         let name = (((path as NSString).lastPathComponent as NSString).deletingPathExtension) + "-result"
-        export(name: name, format: format) { db, url in try db.export(sql, format: format, to: url) }
+        export(name: name, fileExtension: format.fileExtension) { db, url in try db.export(sql, format: format, to: url) }
     }
 
     private func exportTable(_ name: String, format: SQLiteDatabase.ExportFormat) {
-        export(name: name, format: format) { db, url in try db.export("SELECT * FROM main.\(SQLiteDatabase.quote(name))", format: format, to: url) }
+        export(name: name, fileExtension: format.fileExtension) { db, url in try db.export("SELECT * FROM main.\(SQLiteDatabase.quote(name))", format: format, to: url) }
     }
 
-    private func export(name: String, format: SQLiteDatabase.ExportFormat, _ work: @escaping @Sendable (SQLiteDatabase, URL) throws -> Int) {
+    /// The schema and rows as a script: one table's, or the whole database's.
+    private func exportSQL(tables only: [String]?, name: String) {
+        export(name: name, fileExtension: "sql") { db, url in try db.dumpSQL(tables: only, to: url) }
+    }
+
+    private func export(name: String, fileExtension: String, _ work: @escaping @Sendable (SQLiteDatabase, URL) throws -> Int) {
         guard let source = inTransaction ? database : (reader ?? database) else { return }
         busy = "Exporting…"
         Task {
@@ -811,7 +1176,7 @@ struct DatabaseView: View {
                     let folder = FileManager.default.temporaryDirectory.appending(path: "exports/\(UUID().uuidString)")
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     let safe = name.replacingOccurrences(of: "/", with: "-")
-                    let url = folder.appending(path: "\(safe).\(format.fileExtension)")
+                    let url = folder.appending(path: "\(safe).\(fileExtension)")
                     _ = try work(db, url)
                     return url
                 }
@@ -849,6 +1214,184 @@ struct DatabaseView: View {
                 }
             } catch {
                 notice = Notice(title: "Could not check", message: error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: Structure
+
+    private func show(_ message: String) {
+        toast = message
+        Task {
+            try? await Task.sleep(for: .seconds(2.6))
+            if toast == message { toast = nil }
+        }
+    }
+
+    /// Every table's columns, for the reference pickers.
+    private func loadSchemaColumns() async {
+        guard let database else { return }
+        let names = tables.filter { $0.kind == "table" }.map(\.name)
+        schemaColumns = (try? await database.perform { db in
+            Dictionary(names.compactMap { name in (try? db.columns(of: name)).map { (name, $0) } }, uniquingKeysWith: { first, _ in first })
+        }) ?? [:]
+    }
+
+    private func openDesigner() {
+        Task {
+            await loadSchemaColumns()
+            designing = true
+        }
+    }
+
+    private func openAddColumn() {
+        Task {
+            await loadSchemaColumns()
+            addingColumn = true
+        }
+    }
+
+    private func addSampleTables() {
+        Task {
+            if let message = await runChange(SQLiteSamples.equipment, then: {
+                selected = "equipment"
+                show("Added locations, equipment and checkouts.")
+            }) {
+                notice = Notice(title: "Could not add the sample tables", message: message)
+            }
+        }
+    }
+
+    /// Runs structure changes as one unit, keeps them in History, and reloads.
+    /// Returns what went wrong, or nil.
+    @discardableResult
+    private func runChange(_ sql: String, then done: () -> Void = {}) async -> String? {
+        guard let database else { return "The database is closed." }
+        do {
+            try await database.perform { try $0.change(sql) }
+            history = SQLHistory.record(sql, model: model, path: path)
+            done()
+            reload()
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private func ask(_ request: NamePrompt, suggesting name: String) {
+        promptText = name
+        prompt = request
+    }
+
+    private func finish(_ request: NamePrompt, withRows: Bool) {
+        let name = promptText.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        Task {
+            let failure: String?
+            switch request {
+            case let .renameTable(table):
+                guard name != table else { return }
+                failure = await runChange(SQLiteDDL.renameTable(table, to: name)) {
+                    selected = name
+                    show("Renamed to \(name).")
+                }
+            case let .renameColumn(table, column):
+                guard name != column else { return }
+                failure = await runChange(SQLiteDDL.renameColumn(table, column, to: name)) { show("Renamed to \(name).") }
+            case let .duplicateTable(table):
+                guard let database else { return }
+                do {
+                    try await database.perform { try $0.duplicateTable(table, as: name, withRows: withRows) }
+                    selected = name
+                    reload()
+                    show("Made \(name).")
+                    failure = nil
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+            if let failure { notice = Notice(title: request.title, message: failure) }
+        }
+    }
+
+    private var confirmationTitle: String {
+        switch confirming {
+        case let .dropTable(table)?: "Delete \(table.name)?"
+        case let .emptyTable(table)?: "Delete every row of \(table)?"
+        case let .dropColumn(_, column)?: "Delete the column \(column)?"
+        case let .dropIndex(index)?: "Delete the index \(index)?"
+        case .deleteRow?: "Delete this row?"
+        case nil: ""
+        }
+    }
+
+    private func confirmationAction(_ item: Confirmation) -> String {
+        switch item {
+        case let .dropTable(table): table.kind == "view" ? "Delete view" : "Delete table and its rows"
+        case .emptyTable: "Delete all rows"
+        case .dropColumn: "Delete column and its values"
+        case .dropIndex: "Delete index"
+        case .deleteRow: "Delete row"
+        }
+    }
+
+    private func confirmationMessage(_ item: Confirmation) -> String {
+        let undo = inTransaction ? "A transaction is open, so Roll back can still undo it." : "This cannot be undone. Export a snapshot first to keep a copy."
+        return switch item {
+        case let .dropTable(table): table.kind == "view" ? "The view goes; the tables it reads from stay." : "The table, its rows, its indexes and its triggers go. \(undo)"
+        case .emptyTable: "The table and its columns stay. \(undo)"
+        case .dropColumn: "SQLite refuses if the column is part of a key, an index, a reference or a UNIQUE rule. \(undo)"
+        case .dropIndex: "No data is lost: queries that used it only get slower."
+        case .deleteRow: undo
+        }
+    }
+
+    private func confirm(_ item: Confirmation) {
+        Task {
+            var failure: String?
+            switch item {
+            case let .dropTable(table):
+                failure = await runChange(SQLiteDDL.drop(table)) {
+                    selected = nil
+                    show("Deleted \(table.name).")
+                }
+            case let .emptyTable(table):
+                failure = await runChange(SQLiteDDL.empty(table)) { offset = 0; show("Deleted every row of \(table).") }
+            case let .dropColumn(table, column):
+                failure = await runChange(SQLiteDDL.dropColumn(table, column)) { show("Deleted \(column).") }
+            case let .dropIndex(index):
+                failure = await runChange(SQLiteDDL.dropIndex(index)) { show("Deleted \(index).") }
+            case let .deleteRow(index):
+                guard index < page.keys.count, let key = page.keys[index], let database, let name = selected else {
+                    failure = identity.readOnlyReason ?? "This row cannot be deleted here."
+                    break
+                }
+                let identity = identity
+                do {
+                    try await database.perform { try $0.delete(table: name, identity: identity, key: key) }
+                    reload()
+                    show("Row deleted.")
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+            if let failure { notice = Notice(title: "Could not do that", message: failure) }
+        }
+    }
+
+    private func duplicateRow(_ index: Int) {
+        guard index < page.keys.count, let key = page.keys[index], let database, let table else {
+            notice = Notice(title: "Could not duplicate", message: identity.readOnlyReason ?? "This row's key cannot be read back.")
+            return
+        }
+        let columns = columns, identity = identity
+        Task {
+            do {
+                try await database.perform { try $0.duplicateRow(table: table, columns: columns, identity: identity, key: key) }
+                reload()
+                show("Row duplicated.")
+            } catch {
+                notice = Notice(title: "Could not duplicate", message: error.localizedDescription)
             }
         }
     }
@@ -975,6 +1518,8 @@ struct SQLiteResultGrid: View {
     var ascending = true
     var onSort: ((String) -> Void)?
     let onTap: ((Int) -> Void)?
+    var onDuplicate: ((Int) -> Void)?
+    var onDelete: ((Int) -> Void)?
 
     private var widths: [CGFloat] {
         result.columns.indices.map { index in
@@ -1055,6 +1600,13 @@ struct SQLiteResultGrid: View {
         .background(index.isMultiple(of: 2) ? AppTheme.editor : AppTheme.panel)
         .contentShape(Rectangle())
         .onTapGesture { onTap?(index) }
+        .contextMenu {
+            if onDuplicate != nil || onDelete != nil {
+                if let onTap { Button("Edit", systemImage: "pencil") { onTap(index) } }
+                if let onDuplicate { Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate(index) } }
+                if let onDelete { Button("Delete", systemImage: "trash", role: .destructive) { onDelete(index) } }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(onTap == nil ? [] : .isButton)
     }

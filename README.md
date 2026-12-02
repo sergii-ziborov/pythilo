@@ -59,6 +59,14 @@ open source (see [License](#license)).
   an open-transaction bar; snapshots go out through SQLite's backup API, WAL included;
   tables and results export as CSV or JSON, and CSV imports in one transaction. Python's
   `sqlite3` works on the same file.
+  Tables can be built without typing SQL: a table designer (types, keys, NOT NULL, UNIQUE,
+  defaults, references), Add column, rename and delete columns, indexes, rename, duplicate,
+  empty and delete tables, each showing the statement it runs. Rows come from the row
+  editor (Add and start another), Duplicate, sample rows that fit each column's name and
+  type, or an import of CSV, TSV, JSON or SQL from a file or the clipboard; a table or the
+  whole database exports as a SQL script. The SQL editor colours SQL, puts SQL keys and
+  the table and column names above the keyboard, and offers ready statements for the
+  table in view.
 - **Notebooks** that open and save ordinary `.ipynb` files.
 - **npm and React.** `npm install` fetches packages from the npm registry and checks
   each one's integrity; `npm run build` bundles with esbuild, which runs inside the app.
