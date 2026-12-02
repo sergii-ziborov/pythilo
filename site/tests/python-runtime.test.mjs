@@ -188,7 +188,8 @@ test("all browser labs trace actual edited code, accept worked answers and rejec
 
 test("every Python example in the practical and Pythilo blog articles runs in Pyodide", async () => {
   const { allPosts } = await import('../app/blog/_lib/posts.ts');
-  const posts = allPosts().filter(post => !post.slug.includes('news-november'));
+  // News roundups quote other projects' code; the practical and Pythilo articles must run.
+  const posts = allPosts().filter(post => !/news-|ai-stack-/.test(post.slug));
   assert.equal(posts.length, 13);
   let count = 0, skipped = 0;
   for (const post of posts) for (const block of post.blocks) {

@@ -136,6 +136,8 @@ a.card:hover { color: var(--text); border-color: var(--border-strong); backgroun
 .doc code { font-size: .88em; padding: 1px 6px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); color: var(--text); }
 .doc pre { margin: 14px 0; padding: 14px 16px; border-radius: 14px; background: var(--rail); border: 1px solid var(--border); overflow-x: auto; font-family: var(--mono); font-size: 14px; line-height: 22px; }
 .doc pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+/* A long inline path or URL wraps instead of widening the page on a phone. */
+.doc :not(pre) > code { overflow-wrap: anywhere; }
 .doc kbd { font-family: var(--sans); font-size: .85em; font-weight: 650; padding: 1px 7px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border-strong); border-bottom-width: 2px; color: var(--text); white-space: nowrap; }
 .doc strong { color: var(--text); }
 .doc .ui { font-weight: 650; color: var(--text); }

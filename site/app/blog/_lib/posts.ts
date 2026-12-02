@@ -161,3 +161,15 @@ export function formatDate(date: string): string {
 }
 
 export const absolute = (path: string) => path.startsWith("http") ? path : `${SITE_ORIGIN}${path}`;
+
+/** Up to `count` other posts that share the most tags with `post`, newest first among equals. */
+export function relatedPosts(post: BlogPost, count = 3): BlogPost[] {
+  const tags = new Set(post.tags.map(tag => tag.toLowerCase()));
+  return allPosts()
+    .filter(other => other.slug !== post.slug)
+    .map(other => ({ other, shared: other.tags.filter(tag => tags.has(tag.toLowerCase())).length }))
+    .sort((a, b) => b.shared - a.shared || b.other.date.localeCompare(a.other.date))
+    .slice(0, count)
+    .map(entry => entry.other);
+}
+

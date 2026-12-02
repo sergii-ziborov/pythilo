@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "SQLite", description: "Create, add, 
 
 export default function Page() {
   return <>
-    <GuideHeader slug="sqlite">Browse and edit SQLite databases with a tap, or use the sqlite3 shell in the terminal. Django&apos;s <code>db.sqlite3</code> works the same as any other database.</GuideHeader>
+    <GuideHeader slug="sqlite">Create a SQLite database in a project or add one from Files, then browse, edit and query it with a tap, or use the sqlite3 shell in the terminal. Django&apos;s <code>db.sqlite3</code> works the same as any other database.</GuideHeader>
     <Toc items={[["create", "Create or add a database"], ["browser", "The database browser"], ["data", "Data: pages, filter and editing"], ["schema", "Schema"], ["sql", "SQL"], ["share", "Snapshots, export and CSV"], ["terminal", "sqlite3 in the terminal"], ["dot", "Dot commands"], ["python", "From Python"]]} />
 
     <h2 id="create">Create or add a database</h2>

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
-import { absolute, allPosts, formatDate, readPost } from "../_lib/posts";
+import { absolute, allPosts, formatDate, readPost, relatedPosts } from "../_lib/posts";
 import { BlogBody, BlogImage, imageSize } from "../_lib/render";
 import "../blog.css";
 
@@ -34,6 +34,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const post = readPost((await params).slug);
   if (!post) notFound();
   const url = absolute(`/blog/${post.slug}/`);
+  const related = relatedPosts(post);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -43,6 +44,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     dateModified: post.updated ?? post.date,
     wordCount: post.words,
     keywords: post.tags.join(", "),
+    articleSection: post.tags[0],
     inLanguage: "en",
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     url,
@@ -76,6 +78,19 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </nav> : null}
           <div className="blog-prose"><BlogBody blocks={post.blocks} /></div>
         </div>
+        {related.length ? <section className="blog-related" aria-labelledby="blog-related-title">
+          <h2 id="blog-related-title">Related reading</h2>
+          <ul className="blog-cards" role="list">{related.map(other => <li key={other.slug}>
+            <Link href={`/blog/${other.slug}/`} className="blog-card">
+              {other.cover ? <BlogImage src={other.cover} alt={other.coverAlt} className="blog-card-cover" /> : null}
+              <span className="blog-card-text">
+                <span className="blog-meta"><time dateTime={other.date}>{formatDate(other.date)}</time><span aria-hidden="true">·</span><span>{other.minutes} min read</span></span>
+                <strong>{other.title}</strong>
+                <span className="blog-card-summary">{other.description}</span>
+              </span>
+            </Link>
+          </li>)}</ul>
+        </section> : null}
         <footer className="blog-article-footer">
           <Link href="/blog/">← All posts</Link>
           <a href="/blog/rss.xml">RSS feed</a>

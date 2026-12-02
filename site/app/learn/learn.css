@@ -43,6 +43,7 @@
 .lesson-task { padding: 16px 20px; border-bottom: 1px solid var(--divider); background: var(--rail); display: flex; flex-direction: column; gap: 6px; }
 .lesson-task p { margin: 0; font-size: 15.5px; line-height: 22px; color: var(--body); }
 .lesson-task code { font-size: 14.5px; }
+.lesson-prose :not(pre) > code, .lesson-task code { overflow-wrap: anywhere; }
 .lesson-blocked { padding: 10px 12px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--body) !important; font-size: 14.5px !important; }
 .lesson-editor { flex: 1; min-height: 280px; position: relative; }
 .lesson-editor .plain-editor { position: absolute; inset: 0; overflow: hidden; }
