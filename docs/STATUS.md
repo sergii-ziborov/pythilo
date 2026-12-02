@@ -1130,3 +1130,19 @@ rather than hide it.
   adds a table or the whole database as a SQL script (`dumpSQL`: schema, rows as
   literals that read back exactly, blobs and text with NUL as hex, `sqlite_sequence`,
   indexes, triggers and views).
+
+Verification on the iOS Simulator (iPhone 17 Pro), in dark appearance: the whole unit
+suite, 153 tests (2 relay tests skipped as always, 0 failures), including 13 new
+`SQLiteStructureTests` (SQL colours, designed tables with every rule, composite keys,
+add, rename and drop column, copy, rename, empty and drop table, indexes, savepoint undo,
+row copy, sample rows with unique values and real foreign keys, a dump that rebuilds the
+same database with blobs, NUL text, reals, AUTOINCREMENT, views and triggers, atomic SQL
+import, JSON rows, templates that all run) and the 3 `DatabaseWorkflowTests` UI tests,
+the new one designing `books`, adding 50 sample rows, adding and renaming columns in
+Schema, running a template and exporting the database as SQL. Screenshots were checked in
+light and dark appearance. No physical-device run.
+
+1.2 (37) archives from `3fb8e24`; the IPA is 89,854,942 bytes. Build 37 is `VALID` and
+`IN_BETA_TESTING` for the internal group with en-US and ru notes
+(`docs/app-store/testflight-37.json`). App Review still holds 1.2 with build 36
+(`WAITING_FOR_REVIEW`); build 37 was not swapped in.
