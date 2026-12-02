@@ -569,3 +569,41 @@ return 200 with the right types. Free disk after the release: 14.4 GB.
 Leftovers that are not Pythilo's and were not touched: 13 untagged images of other sites, two
 stopped Crabrix containers, `/srv/hostwatch-sources/source-contexts-20261105.tar.gz` (699 MB)
 and eight `/opt/tellwick-whatsapp-*` folders.
+
+## SQLite course, three articles, related reading and Next.js 16.4.6 (2 December 2026)
+
+What is in it: the SQLite course (`/learn/sqlite/`, 12 lessons) and its download pack
+`course-sqlite-5e4c90407413a383.zip`, which app build 1.2 (36) pins (checksum verified on the
+live site); the rewritten SQLite guide; three articles ("AI in December 2026", "Python in
+December 2026", "The Python AI stack in November 2026", 3,400 to 3,600 words, each with a
+cover and three figures); a Related reading block of three posts by shared tags at the end of
+every post; inline code that wraps in guide, blog and lesson prose (the rooms guide no longer
+scrolls sideways on a phone); `softwareVersion` 1.1 in the home page's app data; and Next.js
+16.4.6, the latest 16.4 security release, prepared on 18 November but never deployed until now.
+
+Images: Grok's image tool answered HTTP 402 (out of credits), so all twelve images were
+generated with Codex's image tool in the same house style
+(`build/release-tools/gen-image-codex.sh`).
+
+Local verification: 102 site tests (new: long articles keep their length and images; every
+internal link in every post resolves), TypeScript, the 806-page production build, a layout
+sweep of 112 pages at 390 and 1440 px (overflow, broken images, one `h1`, console errors),
+and `seo-audit.mjs` on all 792 sitemap pages.
+
+Disk: 7.3 GB free before the release. Eight old Pythilo build images from 5 to 13 November
+were removed with `podman rmi` (the running image was kept), the journal was vacuumed to 150 MB
+and the apt cache cleaned: 10.5 GB free. The 19 untagged images on the node all belong to other
+projects and were left alone. The retention policy's build guard is now 7 GiB.
+
+Overlay: 33 files (14 replaced, 19 new), 5,099,601 bytes, SHA-256
+`c6745d192845643758d9e198d41b6ea9080c466e6d64a33832bec9c7211e3ec3`, upload
+`pythilo-sqlite-articles-20261202-v1`, built from the server's source tree compared file by
+file (`build/release-tools/tree.py`). Base source revision
+`sha256:77d9e8a02dce1023d81599bc6cdcdaf9703e988d718e0a2820de49d62335f9f7`, new revision
+`sha256:289009c284745dbf56308390cb6b78a893ec44a880c01552aeb1847c76cb9e36`. Image
+`sha256:f6b60d43def799c3ed9fbe1b16c0268ba5c9c426f947b070f2c0c5e21c95a835`, registry manifest
+`sha256:fcfc9b697d6e3211bdd30dc38fdc8f58ab7a549ac1f4c36f40e2631e60286493`, serving revision
+`sha256:2d8286415a04541e5cf6b04986e80871bb0cb618d014a252d784f1e9a50d7545`. Keys
+`pythilo-sqlite-articles-20261202-v1-{build,publish,deploy}`; deployed 15:18:13 UTC. On
+https://pythilo.com the smoke suite passes and `seo-audit.mjs` reads all 792 sitemap pages
+with no problems. Free disk after the release: 8.2 GB.

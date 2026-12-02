@@ -1081,3 +1081,12 @@ not run, since the new course pack is not on the site yet. Course: `verify-lesso
 for the internal group with en-US and ru notes. The website was not deployed: until it
 is, the SQLite course shows in the app but does not download, and the guide changes are
 not live. Deploy as in `site/DEPLOY.md`; the pack's name is fixed by the course JSON.
+
+The website went out on 2 December 2026 at 15:18 UTC with the course, its download pack, the
+guide, three articles and Next.js 16.4.6 (see `site/DEPLOY.md`); the course now downloads in
+build 36. Version 1.2 with build 36 was submitted to App Review at 15:19:41 UTC
+(submission `4da34a42-e036-4e10-8cd3-ea813f5aa298`, `WAITING_FOR_REVIEW`), release
+**AFTER_APPROVAL**, as chosen for 1.1. Store texts come from `docs/app-store/en-US.json`
+(490 lessons in 39 courses, SQLite in the description). With 1.1 on sale, the waiting
+keywords were mapped to the custom product pages: `coding` and `ai` to Learn Python,
+`compiler` to Python IDE.
