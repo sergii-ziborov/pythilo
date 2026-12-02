@@ -52,7 +52,7 @@ enum LearnTrack: String, CaseIterable, Identifiable {
 
     private static let courses: [LearnTrack: [String]] = [
         .python: ["foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"],
-        .web: ["web", "data", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"],
+        .web: ["web", "data", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"],
         .ml: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "robust-ml-engineering"],
         .ai: ["llm", "ai", "ai-building-blocks", "ai-production", "ai-systems", "transformer-engineering", "finetuning-projects", "alignment-engineering"],
         .projects: ["algorithms", "algorithm-patterns", "senior-projects"],

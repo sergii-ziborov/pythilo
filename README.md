@@ -52,6 +52,13 @@ open source (see [License](#license)).
   own repositories, private ones included.
 - **Organized projects.** Search projects, sort them by edit, name or kind, and group
   them into categories that never end up inside the project folder.
+- **SQLite databases as project files.** Create one (empty or a sample) or add one from
+  Files, then browse it page by page, sort and filter, and edit rows by their key, tables
+  `WITHOUT ROWID` and composite keys included. Each field keeps its type, so NULL, empty
+  text and blobs stay what they are. SQL runs away from the screen with Stop, history and
+  an open-transaction bar; snapshots go out through SQLite's backup API, WAL included;
+  tables and results export as CSV or JSON, and CSV imports in one transaction. Python's
+  `sqlite3` works on the same file.
 - **Notebooks** that open and save ordinary `.ipynb` files.
 - **npm and React.** `npm install` fetches packages from the npm registry and checks
   each one's integrity; `npm run build` bundles with esbuild, which runs inside the app.

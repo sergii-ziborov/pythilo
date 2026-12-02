@@ -807,7 +807,7 @@ struct QuickOpenSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                FileTreeView(model: model, onOpen: { dismiss() }).padding(10)
+                FileTreeView(model: model, onOpen: { dismiss() }, allowsAddingFiles: false).padding(10)
             }
             .navigationTitle("Open a file")
             .navigationBarTitleDisplayMode(.inline)

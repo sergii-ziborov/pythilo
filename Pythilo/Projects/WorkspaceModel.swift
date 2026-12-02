@@ -110,6 +110,12 @@ final class WorkspaceModel {
     var commandOutputStart: Int { activeTerminal.commandOutputStart }
     private(set) var completions: [PythonCompletion] = []
     private(set) var runLabel = ""
+    /// Goes up whenever a program, the terminal or an import may have changed
+    /// files, so an open database reads its tables again.
+    private(set) var fileGeneration = 0
+    /// A folder the person asked to add files to; the project column shows the
+    /// Files picker for it. One picker serves the whole column.
+    var addFilesTarget: NewItemTarget?
 
     private var autosave: Task<Void, Never>?
     private var lint: Task<Void, Never>?
@@ -269,8 +275,13 @@ final class WorkspaceModel {
             throw WorkspaceFailure("\(clean) already exists.")
         }
         saveAll()
+        // A database moves with its journal, after this app lets go of it.
+        SQLiteDatabase.closeConnections(under: fileURL(path))
         try FileManager.default.createDirectory(at: fileURL(clean).deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: fileURL(path), to: fileURL(clean))
+        for suffix in SQLiteDatabase.companions where FileManager.default.fileExists(atPath: fileURL(path).path + suffix) {
+            try? FileManager.default.moveItem(atPath: fileURL(path).path + suffix, toPath: fileURL(clean).path + suffix)
+        }
         for old in tabs where old == path || old.hasPrefix(path + "/") {
             let moved = clean + old.dropFirst(path.count)
             if let index = tabs.firstIndex(of: old) { tabs[index] = moved }
@@ -283,7 +294,9 @@ final class WorkspaceModel {
         refreshGit()
     }
 
-    func duplicate(_ path: String) throws {
+    /// Copies a file or folder beside itself. A database is copied through
+    /// SQLite's backup API, so the copy holds what was committed, WAL included.
+    func duplicate(_ path: String) async throws {
         saveAll()
         let source = path as NSString
         let stem = (source.lastPathComponent as NSString).deletingPathExtension
@@ -294,16 +307,150 @@ final class WorkspaceModel {
             copy = (source.deletingLastPathComponent as NSString).appendingPathComponent("\(stem) copy \(number)\(suffix)")
             number += 1
         }
-        try FileManager.default.copyItem(at: fileURL(path), to: fileURL(copy))
+        let from = fileURL(path), to = fileURL(copy)
+        try await Task.detached(priority: .userInitiated) {
+            if SQLiteDatabase.isSQLiteFile(from) {
+                try SQLiteDatabase.snapshot(from: from, to: to)
+                return
+            }
+            try FileManager.default.copyItem(at: from, to: to)
+            // Databases inside a copied folder are copied again, consistently.
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: from.path, isDirectory: &isDirectory), isDirectory.boolValue,
+                  let files = FileManager.default.enumerator(at: from, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
+            for case let file as URL in files.allObjects where SQLiteDatabase.isSQLiteFile(file) {
+                let relative = String(file.standardizedFileURL.path.dropFirst(from.standardizedFileURL.path.count))
+                let target = URL(fileURLWithPath: to.standardizedFileURL.path + relative)
+                for suffix in SQLiteDatabase.companions { try? FileManager.default.removeItem(atPath: target.path + suffix) }
+                try SQLiteDatabase.snapshot(from: file, to: target)
+            }
+        }.value
         reloadTree()
         refreshGit()
+    }
+
+    /// Makes an initialised SQLite database, empty or with the sample tables,
+    /// and opens it. It is never a text file named .db.
+    @discardableResult
+    func createDatabase(path: String, in folder: String?, script: String? = nil) throws -> String {
+        let clean = path.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "/")))
+        guard !clean.isEmpty, !clean.split(separator: "/").contains("..") else {
+            throw WorkspaceFailure("Enter a name inside this project.")
+        }
+        let named = (clean as NSString).pathExtension.isEmpty ? clean + ".sqlite" : clean
+        let relative = folder.map { "\($0)/\(named)" } ?? named
+        let url = fileURL(relative)
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            throw WorkspaceFailure("\(relative) already exists.")
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try SQLiteDatabase.create(at: url, script: script)
+        expandAncestors(of: relative)
+        reloadTree()
+        open(relative)
+        refreshGit()
+        fileGeneration += 1
+        return relative
+    }
+
+    private func expandAncestors(of relative: String) {
+        var ancestor = relative
+        while ancestor.contains("/") {
+            ancestor = (ancestor as NSString).deletingLastPathComponent
+            expanded.insert(ancestor)
+        }
+    }
+
+    enum ImportConflict: Sendable {
+        /// Give the new file a free name, such as "data 2.csv".
+        case keepBoth
+        case replace
+    }
+
+    /// Paths in `folder` that already have a file of the same name as one of `urls`.
+    func importConflicts(_ urls: [URL], into folder: String?) -> [String] {
+        urls.compactMap { url in
+            let relative = folder.map { "\($0)/\(url.lastPathComponent)" } ?? url.lastPathComponent
+            return FileManager.default.fileExists(atPath: fileURL(relative).path) ? relative : nil
+        }
+    }
+
+    /// Copies files the person picked in Files into a folder of this project.
+    /// The bytes are copied as they are, so a database stays a database.
+    /// Returns the project paths and a note for each database that may have
+    /// left changes behind in a -wal file.
+    func importFiles(_ urls: [URL], into folder: String?, conflict: ImportConflict) async throws -> (paths: [String], notes: [String]) {
+        saveAll()
+        var plan: [(URL, String)] = []
+        var taken = Set<String>()
+        for url in urls {
+            var name = url.lastPathComponent
+            var relative = folder.map { "\($0)/\(name)" } ?? name
+            if conflict == .keepBoth {
+                let stem = (name as NSString).deletingPathExtension
+                let suffix = (name as NSString).pathExtension.isEmpty ? "" : ".\((name as NSString).pathExtension)"
+                var number = 2
+                while FileManager.default.fileExists(atPath: fileURL(relative).path) || taken.contains(relative) {
+                    name = "\(stem) \(number)\(suffix)"
+                    relative = folder.map { "\($0)/\(name)" } ?? name
+                    number += 1
+                }
+            }
+            taken.insert(relative)
+            plan.append((url, relative))
+        }
+        let base = project.url
+        for (_, relative) in plan where conflict == .replace {
+            SQLiteDatabase.closeConnections(under: fileURL(relative))
+            if buffers[relative] != nil { close(relative, saving: false) }
+        }
+        let notes = try await Task.detached(priority: .userInitiated) { () -> [String] in
+            var notes: [String] = []
+            for (source, relative) in plan {
+                let target = base.appending(path: relative)
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                // Copy beside the target first, so a failed copy never removes the old file.
+                let staging = target.deletingLastPathComponent().appending(path: ".pythilo-import-\(UUID().uuidString)")
+                var coordinated: Error?
+                var copyError: Error?
+                NSFileCoordinator().coordinate(readingItemAt: source, options: .withoutChanges, error: nil) { readable in
+                    do { try FileManager.default.copyItem(at: readable, to: staging) } catch { copyError = error }
+                }
+                if let copyError { coordinated = copyError }
+                if let coordinated {
+                    try? FileManager.default.removeItem(at: staging)
+                    throw coordinated
+                }
+                if FileManager.default.fileExists(atPath: target.path) {
+                    _ = try FileManager.default.replaceItemAt(target, withItemAt: staging)
+                    for suffix in SQLiteDatabase.companions { try? FileManager.default.removeItem(atPath: target.path + suffix) }
+                } else {
+                    try FileManager.default.moveItem(at: staging, to: target)
+                }
+                if SQLiteDatabase.isSQLiteFile(target), SQLiteDatabase.usesWAL(target) {
+                    notes.append("\(relative) uses a write-ahead log. Changes still in its -wal file in the original place were not copied; if data looks missing, export a snapshot from the app that made it.")
+                }
+            }
+            return notes
+        }.value
+        for (_, relative) in plan { expandAncestors(of: relative) }
+        reloadTree()
+        refreshGit()
+        fileGeneration += 1
+        return (plan.map(\.1), notes)
     }
 
     func delete(_ path: String) throws {
         for tab in tabs where tab == path || tab.hasPrefix(path + "/") {
             close(tab, saving: false)
         }
+        SQLiteDatabase.closeConnections(under: fileURL(path))
         try FileManager.default.removeItem(at: fileURL(path))
+        for suffix in SQLiteDatabase.companions {
+            try? FileManager.default.removeItem(atPath: fileURL(path).path + suffix)
+        }
         reloadTree()
         refreshGit()
     }
@@ -315,7 +462,8 @@ final class WorkspaceModel {
     // MARK: Buffers
 
     func open(_ path: String, line: Int? = nil) {
-        if buffers[path] == nil, !isNotebook(path) {
+        // The header comes first: a database is never read into a text buffer.
+        if buffers[path] == nil, !isNotebook(path), !SQLiteDatabase.isSQLiteFile(fileURL(path)) {
             guard let data = try? Data(contentsOf: fileURL(path)),
                   let text = String(data: data, encoding: .utf8) else {
                 if !tabs.contains(path) { tabs.append(path) }
@@ -343,10 +491,7 @@ final class WorkspaceModel {
     /// A SQLite file, by its first bytes, so db.sqlite3, app.db and a database
     /// with any other name all open in the database browser.
     func isDatabase(_ path: String) -> Bool {
-        guard buffers[path] == nil, let handle = try? FileHandle(forReadingFrom: fileURL(path)) else { return false }
-        defer { try? handle.close() }
-        let start = (try? handle.read(upToCount: 16)) ?? Data()
-        return start == Data("SQLite format 3\u{0}".utf8)
+        buffers[path] == nil && SQLiteDatabase.isSQLiteFile(fileURL(path))
     }
 
     func isText(_ path: String) -> Bool {
@@ -380,6 +525,13 @@ final class WorkspaceModel {
 
     func save(_ path: String) {
         guard let text = buffers[path], text != savedText[path] else { return }
+        // Python may have made a database of a file open as text: never write text over it.
+        if SQLiteDatabase.isSQLiteFile(fileURL(path)) {
+            buffers[path] = nil
+            savedText[path] = nil
+            session.note("\(path) is now a SQLite database, so the text typed into it was not saved over it.\n")
+            return
+        }
         do {
             try text.write(to: fileURL(path), atomically: true, encoding: .utf8)
             savedText[path] = text
@@ -753,6 +905,12 @@ final class WorkspaceModel {
 
     /// A program, pip or Git can change files that are open in tabs.
     func reloadChangedBuffers() {
+        fileGeneration += 1
+        // A file that became a database leaves the text editor and opens as a database.
+        for path in buffers.keys where SQLiteDatabase.isSQLiteFile(fileURL(path)) {
+            buffers[path] = nil
+            savedText[path] = nil
+        }
         for path in buffers.keys where !isUnsaved(path) {
             guard let data = try? Data(contentsOf: fileURL(path)),
                   let text = String(data: data, encoding: .utf8), text != buffers[path] else { continue }

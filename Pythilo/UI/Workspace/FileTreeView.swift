@@ -8,6 +8,8 @@ struct FileTreeView: View {
     var rowHeight: CGFloat = 40
     var filter = ""
     var onOpen: () -> Void = {}
+    /// Offers Add files here… on folders; the picker belongs to the project column.
+    var allowsAddingFiles = true
     @State private var creatingIn: NewItemTarget?
     @State private var renaming: FileNode?
     @State private var renameText = ""
@@ -15,6 +17,7 @@ struct FileTreeView: View {
     @State private var moveText = ""
     @State private var deleting: FileNode?
     @State private var failure: String?
+    @State private var sharing: SharedFile?
 
     private struct Row: Identifiable {
         let node: FileNode
@@ -107,6 +110,10 @@ struct FileTreeView: View {
         } message: {
             Text(failure ?? "")
         }
+        .sheet(item: $sharing) { file in
+            FileShareSheet(url: file.url) { sharing = nil }
+                .presentationDetents([.medium, .large])
+        }
     }
 
     private func attempt(_ action: () throws -> Void) {
@@ -192,6 +199,11 @@ struct FileTreeView: View {
             Button("New file or folder here", systemImage: "plus") {
                 creatingIn = NewItemTarget(folder: node.path)
             }
+            if allowsAddingFiles {
+                Button("Add files here…", systemImage: "square.and.arrow.down") {
+                    model.addFilesTarget = NewItemTarget(folder: node.path)
+                }
+            }
         } else {
             Button("New file beside it", systemImage: "doc.badge.plus") {
                 let parent = (node.path as NSString).deletingLastPathComponent
@@ -203,7 +215,9 @@ struct FileTreeView: View {
             renaming = node
         }
         Button("Duplicate", systemImage: "plus.square.on.square") {
-            attempt { try model.duplicate(node.path) }
+            Task {
+                do { try await model.duplicate(node.path) } catch { failure = error.localizedDescription }
+            }
         }
         Button("Move to folder…", systemImage: "folder") {
             moveText = node.path
@@ -212,8 +226,17 @@ struct FileTreeView: View {
         Button("Copy path", systemImage: "doc.on.doc") {
             UIPasteboard.general.string = node.path
         }
-        ShareLink(item: model.fileURL(node.path)) {
-            Label("Share", systemImage: "square.and.arrow.up")
+        if !node.isDirectory, model.isDatabase(node.path) {
+            // The main file alone can miss changes held in its WAL; share a snapshot.
+            Button("Share snapshot", systemImage: "square.and.arrow.up") {
+                Task {
+                    do { sharing = SharedFile(url: try await DatabaseSnapshot.make(of: model.fileURL(node.path))) } catch { failure = error.localizedDescription }
+                }
+            }
+        } else {
+            ShareLink(item: model.fileURL(node.path)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
         }
         Divider()
         Button("Delete", systemImage: "trash", role: .destructive) {
@@ -234,11 +257,18 @@ struct NewItemSheet: View {
     @Bindable var model: WorkspaceModel
     let target: NewItemTarget
     var startsAsFolder = false
-    @State private var isFolder = false
+    @State private var kind = Kind.file
     @State private var path = ""
     @State private var template = "Empty"
+    @State private var databaseTemplate = "Empty"
     @State private var failure: String?
     @FocusState private var focused: Bool
+
+    private enum Kind: String, CaseIterable {
+        case file = "File", folder = "Folder", database = "SQLite database"
+    }
+
+    private var isFolder: Bool { kind == .folder }
 
     private let templates: [(String, String)] = [
         ("Empty", ""),
@@ -252,9 +282,15 @@ struct NewItemSheet: View {
         path.split(separator: "/").map(String.init)
     }
 
+    /// What will appear: a database without an extension gets .sqlite.
+    private var previewParts: [String] {
+        guard kind == .database, let last = parts.last, (last as NSString).pathExtension.isEmpty else { return parts }
+        return parts.dropLast() + [last + ".sqlite"]
+    }
+
     private func exists(upTo index: Int) -> Bool {
         var relative = target.folder ?? ""
-        for part in parts.prefix(index + 1) {
+        for part in previewParts.prefix(index + 1) {
             relative = relative.isEmpty ? part : "\(relative)/\(part)"
         }
         return FileManager.default.fileExists(atPath: model.fileURL(relative).path)
@@ -279,17 +315,19 @@ struct NewItemSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("Kind", selection: $isFolder) {
-                        Text("File").tag(false)
-                        Text("Folder").tag(true)
+                    Picker("Kind", selection: $kind) {
+                        Text("File").tag(Kind.file)
+                        Text("Folder").tag(Kind.folder)
+                        Text("Database").tag(Kind.database)
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityIdentifier("new-item-kind")
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("PATH INSIDE THIS FOLDER").sectionLabel()
                         HStack(spacing: 8) {
-                            FileIconView(name: parts.last ?? "x.py", isDirectory: isFolder)
-                            TextField(isFolder ? "partials/cards" : "partials/cards/note.py", text: $path)
+                            FileIconView(name: previewParts.last ?? (kind == .database ? "x.sqlite" : "x.py"), isDirectory: isFolder)
+                            TextField(kind == .folder ? "partials/cards" : kind == .database ? "data/inventory.sqlite" : "partials/cards/note.py", text: $path)
                                 .font(.system(size: 15, design: .monospaced))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -310,8 +348,8 @@ struct NewItemSheet: View {
                                 Text((target.folder ?? model.project.name) + "/")
                                     .foregroundStyle(AppTheme.muted)
                             }
-                            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                                let last = index == parts.count - 1
+                            ForEach(Array(previewParts.enumerated()), id: \.offset) { index, part in
+                                let last = index == previewParts.count - 1
                                 let folder = !last || isFolder
                                 HStack(spacing: 7) {
                                     FileIconView(name: part, isDirectory: folder, isOpen: true)
@@ -327,7 +365,35 @@ struct NewItemSheet: View {
                         .font(.system(size: 13, design: .monospaced))
                     }
 
-                    if !isFolder {
+                    if kind == .database {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("START FROM").sectionLabel()
+                            HStack(spacing: 6) {
+                                ForEach(["Empty", "Sample: equipment"], id: \.self) { item in
+                                    Button { databaseTemplate = item } label: {
+                                        Text(item)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(databaseTemplate == item ? AppTheme.selectionInk : AppTheme.primary)
+                                            .padding(.horizontal, 12)
+                                            .frame(height: 44)
+                                            .background(databaseTemplate == item ? AppTheme.selection : AppTheme.raised, in: RoundedRectangle(cornerRadius: 10))
+                                    }
+                                    .buttonStyle(.app)
+                                    .accessibilityIdentifier("new-database-\(item == "Empty" ? "empty" : "sample")")
+                                }
+                            }
+                            Text(databaseTemplate == "Empty"
+                                 ? "An initialised SQLite file with no tables. Create them in its SQL tab or from Python."
+                                 : "Locations, equipment and checkouts, with a foreign key and a table keyed by two columns, to practise on.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(AppTheme.muted)
+                            Text("Without an extension the file gets .sqlite.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(AppTheme.muted)
+                        }
+                    }
+
+                    if kind == .file {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("START FROM").sectionLabel()
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -369,7 +435,7 @@ struct NewItemSheet: View {
                 }
             }
             .onAppear {
-                isFolder = startsAsFolder
+                if startsAsFolder { kind = .folder }
                 focused = true
             }
         }
@@ -379,6 +445,11 @@ struct NewItemSheet: View {
     private func create() {
         guard !parts.isEmpty else { return }
         do {
+            if kind == .database {
+                try model.createDatabase(path: path, in: target.folder, script: databaseTemplate == "Empty" ? nil : SQLiteSamples.equipment)
+                dismiss()
+                return
+            }
             let item = resolved
             try model.create(path: item.path, in: target.folder, isDirectory: item.folder, contents: item.contents)
             dismiss()

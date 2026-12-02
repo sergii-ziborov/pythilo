@@ -278,6 +278,8 @@ struct EditorPane: View {
                 } else if model.isDatabase(path) {
                     DatabaseView(model: model, path: path)
                         .id(path)
+                        // The dock floats over the editor; the pager stays above it.
+                        .padding(.bottom, bottomClearance)
                 } else if model.isText(path) {
                     editor(path)
                 } else {

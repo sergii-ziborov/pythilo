@@ -57,6 +57,8 @@ struct ProjectColumn: View {
                 Spacer(minLength: 2)
                 newButton("doc.badge.plus", "New file", AppTheme.mint) { creating = .file }
                 newButton("folder.badge.plus", "New folder", AppTheme.blue) { creating = .folder }
+                newButton("square.and.arrow.down", "Add files", AppTheme.amber) { model.addFilesTarget = NewItemTarget(folder: nil) }
+                    .accessibilityIdentifier("add-files")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -106,6 +108,7 @@ struct ProjectColumn: View {
         .sheet(item: $creating) { kind in
             NewItemSheet(model: model, target: NewItemTarget(folder: nil), startsAsFolder: kind == .folder)
         }
+        .projectFileImport(model: model, target: $model.addFilesTarget)
     }
 
     private func newButton(_ symbol: String, _ label: String, _ tint: Color, action: @escaping () -> Void) -> some View {

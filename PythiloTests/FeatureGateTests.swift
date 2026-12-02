@@ -57,7 +57,7 @@ final class FeatureGateTests: XCTestCase {
 
     // MARK: Workspace
 
-    func testNestedCreateRenameMoveDeleteKeepTabsRight() throws {
+    func testNestedCreateRenameMoveDeleteKeepTabsRight() async throws {
         let project = try project()
         try "print('x')\n".write(to: project.url.appending(path: "main.py"), atomically: true, encoding: .utf8)
         let model = WorkspaceModel(project: project)
@@ -78,7 +78,7 @@ final class FeatureGateTests: XCTestCase {
 
         try model.move("a/b/c", to: "z/c")
         XCTAssertEqual(model.selectedPath, "z/c/renamed.py", "a tab follows its folder")
-        try model.duplicate("z/c/renamed.py")
+        try await model.duplicate("z/c/renamed.py")
         XCTAssertTrue(FileManager.default.fileExists(atPath: project.url.appending(path: "z/c/renamed copy.py").path))
         try model.delete("z")
         XCTAssertFalse(model.tabs.contains("z/c/renamed.py"))
@@ -280,7 +280,7 @@ final class FeatureGateTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(count, 578)
+        XCTAssertEqual(count, 590)
         XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
     }
 
@@ -343,7 +343,7 @@ final class FeatureGateTests: XCTestCase {
         let audit = try JSONSerialization.data(withJSONObject: ["count": count, "failures": failures], options: [.prettyPrinted])
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try audit.write(to: documents.appending(path: "reading-audit.json"))
-        XCTAssertEqual(count, 603)
+        XCTAssertEqual(count, 647)
         XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
     }
 
