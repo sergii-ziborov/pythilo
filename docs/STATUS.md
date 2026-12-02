@@ -1064,3 +1064,20 @@ data & APIs track. Catalog: 590 path lessons in 40 courses.
 Not done from the plan yet: SQL dump import/export as separate actions (the terminal's
 `.dump` and `.read` remain), lessons 13–24 and the four SQLite Labs, then stages 2–5
 (computer vision, the drone, own models, video).
+
+Verification on the iOS Simulator (iPhone 17 Pro, iOS 26.5): `SQLiteWorkflowTests` (17,
+including Python and the viewer on one file, Stop, a WAL snapshot, 2,500-row paging, and
+the 12 lessons' solutions, starters and reading examples run from the source JSON) and
+`DatabaseWorkflowTests` (2 UI tests: a sample database made, edited by its two-column key,
+queried, a transaction rolled back; Add files from the drawer and from a folder). Regression:
+7 FeatureGate workspace, template, Git, terminal, notebook, MCP and lesson-check tests,
+`PlaygroundTests`, `ProjectDependencyTests`, `ButtonHitTargetTests` and a projects UI test
+pass (`build/sqlite-regress-1.log`). The full lesson gates that download every pack were
+not run, since the new course pack is not on the site yet. Course: `verify-lessons.py
+--only sqlite` 12/12; site: 101 tests and `tsc` pass. No physical-device run.
+
+1.2 (36) archives from `65b9812`; the IPA is 89,322,297 bytes and pins
+`course-sqlite-5e4c90407413a383.zip`. Build 36 is `VALID` and `READY_FOR_BETA_TESTING`
+for the internal group with en-US and ru notes. The website was not deployed: until it
+is, the SQLite course shows in the app but does not download, and the guide changes are
+not live. Deploy as in `site/DEPLOY.md`; the pack's name is fixed by the course JSON.
