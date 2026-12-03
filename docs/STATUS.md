@@ -1215,3 +1215,7 @@ refusing then accepting; an open transaction allowing a rename but not a rebuild
 whole unit suite, 160 tests (2 relay tests skipped as always, 0 failures); the 3
 `DatabaseWorkflowTests`, the design test now changing `price` from REAL to TEXT through
 the menu. Screenshots checked in light and dark appearance. No physical-device run.
+
+1.3 (39) archives from `be21125`. Build 39 is `VALID` and `READY_FOR_BETA_TESTING` for
+the internal group with en-US and ru notes (`docs/app-store/testflight-39.json`). No 1.3
+App Store version has been created.
