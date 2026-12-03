@@ -60,7 +60,9 @@ open source (see [License](#license)).
   tables and results export as CSV or JSON, and CSV imports in one transaction. Python's
   `sqlite3` works on the same file.
   Tables can be built without typing SQL: a table designer (types, keys, NOT NULL, UNIQUE,
-  defaults, references), Add column, rename and delete columns, indexes, rename, duplicate,
+  defaults, references), Add column, change a column's type, NOT NULL or default (the
+  table is rebuilt with its rows, indexes and triggers, after a preview of what happens to
+  the values), rename and delete columns, indexes, rename, duplicate,
   empty and delete tables, each showing the statement it runs. Rows come from the row
   editor (Add and start another), Duplicate, sample rows that fit each column's name and
   type, or an import of CSV, TSV, JSON or SQL from a file or the clipboard; a table or the

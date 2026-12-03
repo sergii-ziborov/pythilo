@@ -53,6 +53,7 @@ struct DatabaseView: View {
     @State private var importing: ImportRequest?
     @State private var designing = false
     @State private var addingColumn = false
+    @State private var editingColumn: SQLiteColumn?
     @State private var indexing: IndexRequest?
     @State private var sampling = false
     @State private var schemaColumns: [String: [SQLiteColumn]] = [:]
@@ -207,6 +208,15 @@ struct DatabaseView: View {
             if let table = selected {
                 AddColumnSheet(table: table, existing: columns, tables: tables, schema: schemaColumns) { sql in
                     await runChange(sql) { show("Column added.") }
+                }
+            }
+        }
+        .sheet(item: $editingColumn) { column in
+            if let database, let table {
+                EditColumnSheet(database: database, table: table, column: column) { change, name in
+                    history = SQLHistory.record(change.script, model: model, path: path)
+                    reload()
+                    show(change.rebuilt ? "Changed \(name). " + change.summary : "Renamed to \(name).")
                 }
             }
         }
@@ -562,7 +572,7 @@ struct DatabaseView: View {
                     .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10))
                     .overlay { RoundedRectangle(cornerRadius: 10).stroke(AppTheme.border) }
                     if !readOnly, table.kind == "table" {
-                        Text("Tap a column to rename it, index it or delete it.")
+                        Text("Tap a column to change its type, rename it, index it or delete it.")
                             .font(.system(size: 12.5))
                             .foregroundStyle(AppTheme.muted)
                     }
@@ -663,6 +673,7 @@ struct DatabaseView: View {
         if !readOnly, table.kind == "table" {
             Menu {
                 Section(column.name) {
+                    Button("Change type or rules…", systemImage: "slider.horizontal.3") { editingColumn = column }
                     Button("Rename…", systemImage: "pencil") { ask(.renameColumn(table: table.name, column: column.name), suggesting: column.name) }
                     Button("Add an index on it…", systemImage: "bolt") { indexing = IndexRequest(columns: [column.name]) }
                     Button("Copy name", systemImage: "doc.on.doc") {
@@ -1223,7 +1234,8 @@ struct DatabaseView: View {
     private func show(_ message: String) {
         toast = message
         Task {
-            try? await Task.sleep(for: .seconds(2.6))
+            // Long enough to read: a longer message stays longer.
+            try? await Task.sleep(for: .seconds(max(2.6, Double(message.count) / 22)))
             if toast == message { toast = nil }
         }
     }

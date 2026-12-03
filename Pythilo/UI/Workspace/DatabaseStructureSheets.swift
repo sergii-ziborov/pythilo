@@ -193,6 +193,7 @@ private struct ColumnSummary: View {
         case .null: parts.append("default NULL")
         case .now: parts.append("default now")
         case .today: parts.append("default today")
+        case .expression: parts.append("default \(column.defaultText)")
         }
         if let table = column.references { parts.append("→ \(table)") }
         return parts.joined(separator: " · ")
@@ -247,16 +248,53 @@ struct ColumnEditorPage: View {
     }
 }
 
-/// The sections that describe a column, shared by the designer and Add column.
+/// The sections that describe a column, shared by the designer, Add column
+/// and the editor of a column that exists.
 struct ColumnFields: View {
     @Binding var column: SQLiteColumnDraft
     let allowsKey: Bool
     let compositeKey: Bool
     let tables: [SQLiteTable]
     let schema: [String: [SQLiteColumn]]
+    /// Set for a column that exists: its key, uniqueness and reference are
+    /// shown elsewhere and stay as they are.
+    var existing: Existing?
+
+    struct Existing {
+        let original: SQLiteColumnDraft
+        let strict: Bool
+        let generated: Bool
+    }
+
+    private var types: [(name: String, meaning: String)] {
+        var list = existing?.strict == true ? SQLiteColumnDraft.strictTypes : SQLiteColumnDraft.types
+        if let type = existing?.original.type, !list.contains(where: { $0.name == type }) {
+            list.insert((type, SQLiteColumnDraft.meaning(of: type)), at: 0)
+        }
+        return list
+    }
+
+    private var defaults: [SQLiteColumnDraft.Default] {
+        existing?.original.defaultKind == .expression ? SQLiteColumnDraft.Default.offered + [.expression] : SQLiteColumnDraft.Default.offered
+    }
 
     private var meaning: String {
-        SQLiteColumnDraft.types.first { $0.name == column.type }?.meaning ?? ""
+        types.first { $0.name == column.type }?.meaning ?? SQLiteColumnDraft.meaning(of: column.type)
+    }
+
+    private var typeFooter: String {
+        guard let existing else {
+            return "\(meaning). SQLite keeps each value's own type, so the declared type is a strong hint that converts what it can, such as the text 42 to the number 42."
+        }
+        if existing.strict {
+            return "\(meaning). In a STRICT table every value already stored has to fit the new type, or nothing changes."
+        }
+        let affinity = SQLiteColumn(name: "", type: column.type, notNull: false, defaultValue: nil, primaryKey: 0, hidden: 0).affinity
+        return switch affinity {
+        case .text: "\(meaning). Numbers already stored become text, such as 42 to '42'."
+        case .blob: "\(meaning). Values already stored stay exactly as they are."
+        default: "\(meaning). Values already stored become numbers where they can, such as the text '42' to 42; the rest stay as they are."
+        }
     }
 
     var body: some View {
@@ -269,14 +307,32 @@ struct ColumnFields: View {
         }
         Section {
             Picker("Type", selection: $column.type) {
-                ForEach(SQLiteColumnDraft.types, id: \.name) { type in
+                ForEach(types, id: \.name) { type in
                     Text(type.name.isEmpty ? "Any" : type.name).tag(type.name)
                 }
             }
             .accessibilityIdentifier("column-type")
         } footer: {
-            Text("\(meaning). SQLite keeps each value's own type, so the declared type is a strong hint that converts what it can, such as the text 42 to the number 42.")
+            Text(typeFooter)
         }
+        if existing != nil {
+            Section {
+                Toggle("Required (NOT NULL)", isOn: $column.notNull)
+                    .accessibilityIdentifier("column-not-null")
+            } header: {
+                Text("Rules")
+            } footer: {
+                Text("Required refuses NULL. Rows that have no value yet get the default, so a required column needs one if any row is empty.")
+            }
+        } else {
+            rules
+        }
+        if existing?.generated != true { defaultSection }
+        if existing == nil { referenceSection }
+    }
+
+    @ViewBuilder
+    private var rules: some View {
         Section {
             if allowsKey {
                 Toggle("Primary key", isOn: $column.primaryKey)
@@ -297,13 +353,16 @@ struct ColumnFields: View {
                  ? "An INTEGER PRIMARY KEY numbers new rows by itself: leave it out of an INSERT and SQLite picks the next number."
                  : "A primary key picks out each row. Required refuses NULL; Unique refuses a second row with the same value.")
         }
+    }
+
+    private var defaultSection: some View {
         Section {
             Picker("Default", selection: $column.defaultKind) {
-                ForEach(SQLiteColumnDraft.Default.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(defaults, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .accessibilityIdentifier("column-default")
-            if column.defaultKind == .value {
-                TextField("Default value", text: $column.defaultText)
+            if column.defaultKind == .value || column.defaultKind == .expression {
+                TextField(column.defaultKind == .value ? "Default value" : "(expression)", text: $column.defaultText)
                     .font(.system(size: 15, design: .monospaced))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -314,6 +373,10 @@ struct ColumnFields: View {
         } footer: {
             Text("What a new row gets when it does not give this column a value.")
         }
+    }
+
+    @ViewBuilder
+    private var referenceSection: some View {
         let parents = tables.filter { $0.kind == "table" }
         if !parents.isEmpty {
             Section {
@@ -413,6 +476,144 @@ struct AddColumnSheet: View {
                 }
             }
             .onChange(of: column) { failure = nil }
+        }
+    }
+}
+
+// MARK: Edit column
+
+/// Changes a column that exists: its name, type, NOT NULL and default. Each
+/// change is tried first and rolled back, so the sheet can say what would
+/// happen to the values before anything is kept.
+struct EditColumnSheet: View {
+    let database: SQLiteDatabase
+    let table: SQLiteTable
+    let column: SQLiteColumn
+    let onDone: (SQLiteDatabase.ColumnChange, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: SQLiteColumnDraft
+    @State private var outcome: SQLiteDatabase.ColumnChange?
+    @State private var failure: String?
+    @State private var checking = false
+    @State private var working = false
+    private let original: SQLiteColumnDraft
+
+    init(database: SQLiteDatabase, table: SQLiteTable, column: SQLiteColumn, onDone: @escaping (SQLiteDatabase.ColumnChange, String) -> Void) {
+        self.database = database
+        self.table = table
+        self.column = column
+        self.onDone = onDone
+        let original = SQLiteColumnDraft(existing: column)
+        self.original = original
+        _draft = State(initialValue: original)
+    }
+
+    private var unchanged: Bool { draft.sameAs(original) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ColumnFields(
+                    column: $draft, allowsKey: false, compositeKey: false, tables: [], schema: [:],
+                    existing: ColumnFields.Existing(original: original, strict: table.strict, generated: column.isGenerated)
+                )
+                Section {
+                    if unchanged {
+                        Text("Change the type, a rule or the default to see what happens to the rows first.")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(AppTheme.muted)
+                    } else if let failure {
+                        note(failure, symbol: "exclamationmark.triangle", tint: AppTheme.coralInk, id: "column-change-problem")
+                    } else if let outcome, !checking {
+                        note(outcome.summary, symbol: "checkmark.circle", tint: AppTheme.secondary, id: "column-change-summary")
+                        // The first is in the summary already.
+                        ForEach(outcome.examples.dropFirst(), id: \.self) { example in
+                            Text(example)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(AppTheme.primary)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Trying the change on a copy…").font(.system(size: 13.5)).foregroundStyle(AppTheme.muted)
+                        }
+                    }
+                } header: {
+                    Text("What happens")
+                } footer: {
+                    if outcome?.rebuilt == true, failure == nil, !unchanged {
+                        Text("SQLite cannot change a column in place, so \(table.name) is rebuilt: a new table with this column changed, every row copied into it, then its indexes and triggers made again. Other tables, views and Python code that use it keep working.")
+                    }
+                }
+                if let outcome, failure == nil, !unchanged, !outcome.script.isEmpty {
+                    Section("SQL") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HighlightedCode(source: outcome.script, path: "column.sql", fontSize: 12.5).fixedSize().padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .disabled(working)
+            .navigationTitle("Edit \(column.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(unchanged || checking || outcome == nil || failure != nil || working)
+                        .accessibilityIdentifier("column-save")
+                }
+            }
+            .task(id: draft) { await check() }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func note(_ text: String, symbol: String, tint: Color, id: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(text).accessibilityIdentifier(id)
+        }
+        .font(.system(size: 13.5))
+        .foregroundStyle(tint)
+    }
+
+    private func check() async {
+        guard !unchanged else {
+            outcome = nil
+            failure = nil
+            checking = false
+            return
+        }
+        checking = true
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        let table = table, name = column.name, original = original, draft = draft
+        do {
+            let result = try await database.perform { try $0.changeColumn(table: table, column: name, from: original, to: draft, keep: false) }
+            guard !Task.isCancelled else { return }
+            outcome = result
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            outcome = nil
+            failure = error.localizedDescription
+        }
+        checking = false
+    }
+
+    private func save() {
+        working = true
+        let table = table, name = column.name, original = original, draft = draft
+        Task {
+            do {
+                let result = try await database.perform { try $0.changeColumn(table: table, column: name, from: original, to: draft, keep: true) }
+                onDone(result, draft.name.trimmingCharacters(in: .whitespaces))
+                dismiss()
+            } catch {
+                failure = error.localizedDescription
+            }
+            working = false
         }
     }
 }

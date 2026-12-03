@@ -165,6 +165,26 @@ final class DatabaseWorkflowTests: XCTestCase {
         XCTAssertTrue(app.buttons["schema-column-title"].waitForExistence(timeout: 10))
         attach(app, "schema-tools")
 
+        // A column's type changes from its menu, once the sheet has said what
+        // happens to the values in it.
+        let price = app.buttons["schema-column-price"]
+        XCTAssertTrue(price.label.contains("REAL"), price.label)
+        price.tap()
+        app.buttons["Change type or rules…"].tap()
+        let type = app.buttons["column-type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        type.tap()
+        let text = app.buttons["TEXT"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        let summary = app.staticTexts["column-change-summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("converted"), summary.label)
+        attach(app, "edit-column")
+        app.buttons["column-save"].tap()
+        XCTAssertTrue(price.waitForLabel(containing: "TEXT", timeout: 10), price.label)
+        attach(app, "column-type-changed")
+
         // A statement from the menu, coloured, runs as written.
         app.segmentedControls["database-mode"].buttons["SQL"].tap()
         let templates = app.buttons["database-templates"]
@@ -242,6 +262,15 @@ final class DatabaseWorkflowTests: XCTestCase {
 }
 
 private extension XCUIElement {
+    func waitForLabel(containing text: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if exists, label.contains(text) { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return false
+    }
+
     func clearAndType(_ text: String) {
         tap()
         if let current = value as? String, !current.isEmpty {

@@ -1178,3 +1178,40 @@ carries the SQLite table tools of build 37 and the Lab number fix. The home page
 structured data says `softwareVersion` 1.2 (live after the next site deploy).
 1.3 (38) is `VALID` and `IN_BETA_TESTING` for the internal group with en-US and ru notes
 (`docs/app-store/testflight-38.json`).
+
+## Changing a column that has rows — 1.3 (39), 3 December 2026
+
+Feedback on build 38 (screenshot of a column's menu in Schema): the type of a column
+could not be changed there, only its name.
+
+- **Change type or rules…** in each column's menu opens `EditColumnSheet`: name, type,
+  Required (NOT NULL) and default. A STRICT table offers the five STRICT types; a type
+  the column already has that is not in the list (such as `VARCHAR(20)`) stays offered;
+  a default written as an expression stays editable as one. Key, uniqueness and
+  reference stay as they are.
+- **Tried first.** Every change runs on the real table inside a savepoint and is rolled
+  back, so the sheet says what would happen before Save: how many values are converted,
+  with up to three examples (`'42' → 42`, `13.98 → '13.98'`), how many are not numbers
+  under a number type, which empty rows get the default, or why SQLite refuses (STRICT
+  values that do not fit, an empty row with no default for a required column, an open
+  transaction). The SQL it runs is shown and kept in History.
+- **Rebuild** (`SQLiteDatabase.changeColumn`, `SQLiteCreateTable`): a rename alone is
+  `ALTER TABLE … RENAME COLUMN`. Anything else rebuilds the table, since SQLite cannot
+  change a column in place: foreign keys off, the table moved aside with
+  `legacy_alter_table` on (so references from other tables, views and triggers are left
+  pointing to its name), a new table from the original CREATE statement with only this
+  column's definition rewritten (comments, other columns and `STRICT, WITHOUT ROWID`
+  stay as written), rows copied with their rowids, the old table dropped, indexes and
+  triggers made again, the `AUTOINCREMENT` counter kept, and a foreign key check that
+  refuses the change if it breaks a reference. Apple's SQLite has `legacy_alter_table`
+  on by default; the setting is left as it was found.
+
+Verified on the iOS Simulator: 7 new `SQLiteColumnChangeTests` (CREATE statements with
+quoted names, sizes, CHECK, named and deferrable references, generated columns and
+table rules; defaults read back; TEXT → REAL with an index, a trigger, a view, a
+cascading child table and AUTOINCREMENT all intact; NOT NULL filled from a default and
+taken off again; rename and type together keeping rowids; a STRICT, WITHOUT ROWID table
+refusing then accepting; an open transaction allowing a rename but not a rebuild); the
+whole unit suite, 160 tests (2 relay tests skipped as always, 0 failures); the 3
+`DatabaseWorkflowTests`, the design test now changing `price` from REAL to TEXT through
+the menu. Screenshots checked in light and dark appearance. No physical-device run.

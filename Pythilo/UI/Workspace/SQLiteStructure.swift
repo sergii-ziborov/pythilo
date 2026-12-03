@@ -7,6 +7,11 @@ import SQLite3
 struct SQLiteColumnDraft: Identifiable, Hashable, Sendable {
     enum Default: String, CaseIterable, Sendable {
         case none = "None", value = "A value", null = "NULL", now = "Current date and time", today = "Today's date"
+        /// A default written as an expression, kept as it is; only an existing column has one.
+        case expression = "An expression"
+
+        /// The kinds offered for a new column.
+        static let offered: [Default] = [.none, .value, .null, .now, .today]
     }
 
     enum OnDelete: String, CaseIterable, Sendable {
@@ -93,13 +98,7 @@ enum SQLiteDDL {
         }
         if column.notNull { parts.append("NOT NULL") }
         if column.unique, !column.primaryKey { parts.append("UNIQUE") }
-        switch column.defaultKind {
-        case .none: break
-        case .null: parts.append("DEFAULT NULL")
-        case .now: parts.append("DEFAULT CURRENT_TIMESTAMP")
-        case .today: parts.append("DEFAULT CURRENT_DATE")
-        case .value: parts.append("DEFAULT " + literal(column.defaultText, type: column.type))
-        }
+        if let clause = defaultClause(column) { parts.append(clause) }
         if let table = column.references {
             var clause = "REFERENCES \(name(table))"
             if !column.referencesColumn.isEmpty { clause += "(\(name(column.referencesColumn)))" }
