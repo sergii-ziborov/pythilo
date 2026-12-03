@@ -607,3 +607,27 @@ file (`build/release-tools/tree.py`). Base source revision
 `pythilo-sqlite-articles-20261202-v1-{build,publish,deploy}`; deployed 15:18:13 UTC. On
 https://pythilo.com the smoke suite passes and `seo-audit.mjs` reads all 792 sitemap pages
 with no problems. Free disk after the release: 8.2 GB.
+
+## First steps, lesson projects and lesson↔Lab links (3 December 2026)
+
+What is in it: the First steps in programming course and the two ways into /learn, course
+level and prerequisites on course and lesson pages, lesson results marked once the code
+changes, earlier code kept when a lesson's task changes, Try my code in the Lab with the
+differences and adapter for topological order and Bellman-Ford, Lab results marked after an
+edit, the updated lessons (Foundations notes, the ML lessons, three rerunnable checks), the
+lesson checker with `run_solution`/`run_check`, and the course packs app build 1.3 (40) pins.
+
+Local verification: 121 site tests, TypeScript and the 815-page production build.
+
+Overlay: 79 files (26 replaced, 7 new source files, 46 new content packs), 1,426,592 bytes,
+SHA-256 `d1a1f2f71de8d923e4cac67f089a84a3a47bef23fc01bbcbcbf4de6fd2098ebe`, upload
+`pythilo-learning-plan-20261203-v1`, built from the server's source tree compared file by
+file (`build/release-tools/tree.py`). Base source revision
+`sha256:e880167ab6b57546046f7111fa87f77e9202207970047aa9969910523d1c14d2`, new revision
+`sha256:7850a90e2964f575ee7afcc5cfcf2d19db1768705f160407965882c7c0f6877c`. Image
+`sha256:21e1415ade13924ea7302baa8e45a53ddca08e10e93720348a51b6e0d7ddf0e8`, registry manifest
+`sha256:319c28e8c09e769e98f981a61904ea8d20f5c1791d49fdd4774dcfaa1b134efd`. Keys
+`pythilo-learning-plan-20261203-v1-{build,publish,deploy}`. On https://pythilo.com the smoke
+suite passes, `seo-audit.mjs` reads all 801 sitemap pages with no problems, and every pack
+pinned by 1.2 and by 1.3 (40) downloads with its checksum. The server had enough disk; nothing
+was cleaned.

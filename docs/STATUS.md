@@ -1292,3 +1292,30 @@ BERT project bodies failing; with torch, 55/55 lessons of the four ML courses ve
 tests (`LessonExportTests`, `LessonRevisionTests`, `LessonLabLinkTests`, `LabsTests`, the two
 runtime gates) and UI tests (`CourseNavigationTests`, `LessonLabHandoffTests`) pass. The
 whole suite needs the new course packs on pythilo.com, because the app pins their URLs.
+
+Release. `generate-project.sh`, which every archive runs, rebuilt courses 37 and 38 from
+`scripts/research-content` and dropped the worked SAM and DPO steps from the first build 40
+archive (so it pinned two course packs the site did not have); that archive was discarded.
+The steps now live in the source rows (`987f8ac`), and the worked checks of SAM, DPO and
+masked attention also run in their Labs, which share each lesson's contract check for check
+(`7958988`). After that, the archive leaves the tree unchanged.
+
+The site went live first, because the app pins its packs' URLs (see `site/DEPLOY.md`). Then
+the whole suite ran against them on the simulator: 184 unit tests (2 relay tests skipped as
+always) with two failures, both from the worked checks above (the Labs' check names and a
+count of five checks per research lesson), fixed and rerun with `LabsTests`,
+`ContentDownloadTests` and `LessonLabLinkTests` (23 tests) passing; all 63 UI tests pass. On
+https://pythilo.com the smoke suite passes, `seo-audit.mjs` reads all 801 sitemap pages with
+no problems, every one of the 66 packs build 40 pins downloads with its checksum, all 40 course
+packs of 1.2 still do, and a browser run in Chrome at phone width went through the two ways
+in, the topological lesson's code reaching its Lab through the shown adapter, and results
+marked after an edit, with no page errors.
+
+1.3 (40) archives from `7958988`. Build 40 is `VALID` and `IN_BETA_TESTING` for the internal
+group with en-US and ru notes (`docs/app-store/testflight-40.json`). App Store version 1.3
+was created (release after approval) with the description, keywords, promotional text and
+What's New from `docs/app-store/en-US.json` (read back equal), build 40 attached, and
+submitted: submission `864e3530-4a64-42b5-8b23-07e042c7075c`, `WAITING_FOR_REVIEW` since
+14:01 UTC on 3 December 2026. The two custom product pages still say "478 lessons"; their
+text can change only with a new page version and its screenshots, left for later. The home
+page's `softwareVersion` stays 1.2 until 1.3 is on sale.
