@@ -48,12 +48,10 @@ def main():
                            'Use the independent contracts to audit gradients and failure paths; plausible scalar output is insufficient.',
                            'Keep selection and calibration evidence separate from final test labels.'],
                     explanation=row['review']+' Reference: '+row['sourceURL']+' The executable fixture is a controlled CPU exercise; passing it does not establish production model quality.')
-        # A lesson written by hand beyond the shared template: its own body and
-        # hints, and checks that run before the contract checks the Lab shares.
+        # A lesson written by hand beyond the shared template: its own body and hints.
         extra=row.get('lesson',{})
         for key in ('body','hints'):
             if key in extra: lesson[key]=extra[key]
-        lesson['checks']=extra.get('checksBefore',[])+lesson['checks']
         courses[row['ai']]['lessons'].append(lesson)
         section='Artificial intelligence' if row['ai'] else 'Machine learning'
         topic=('alignment-projects' if row['project'] else 'alignment-mechanisms') if row['ai'] else ('robustness-projects' if row['project'] else 'robust-training')

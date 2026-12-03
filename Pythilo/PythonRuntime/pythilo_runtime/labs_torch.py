@@ -409,7 +409,9 @@ SPECS = {'torchclip': {'entry': 'clipped_update',
                           'allow=torch.tensor([[[[True,False],[False,False]]]])\n'
                           'result=masked_attention(q,k,v,allow)\n'
                           'result[0].sum().backward()\n',
-               'checks': [{'name': 'allowed values and exact forbidden probabilities',
+               'checks': [{'name': 'the worked query by hand',
+                           'code': "import math\nq = torch.tensor([[[[1., 1., 1., 1.]]]])\nk = torch.tensor([[[[1., 1., 0., 0.], [0., 0., 0., 0.], [4., 4., 4., 4.]]]])\nv = torch.tensor([[[[1., 0.], [0., 1.], [9., 9.]]]])\nout, w = masked_attention(q, k, v, torch.tensor([[[[True, True, False]]]]))\ngot = [round(x, 3) for x in w[0, 0, 0].tolist()]\nassert got == [0.731, 0.269, 0.0], 'Body example: the scaled scores are 1, 0 and 8, key 2 is forbidden, so softmax over 1 and 0 gives 0.731, 0.269 and exactly 0. Most weight on key 2 means the mask was not applied before softmax; 0.881 and 0.119 mean the division by sqrt(D) is missing.'\na = math.e / (math.e + 1)\nassert torch.allclose(out, torch.tensor([[[[a, 1 - a]]]])), 'The output is 0.731 times v0 plus 0.269 times v1, which is [0.731, 0.269].'\n"},
+                          {'name': 'allowed values and exact forbidden probabilities',
                            'code': 'q=torch.tensor([[[[1.,0.],[0.,1.]]]],requires_grad=True)\n'
                                    'k=torch.tensor([[[[1.,0.],[0.,1.]]]],requires_grad=True)\n'
                                    'v=torch.tensor([[[[2.,0.],[0.,4.]]]],requires_grad=True)\n'

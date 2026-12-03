@@ -68,7 +68,24 @@ SPECS = {'torchfocal': {'entry': 'focal_loss',
               'fixture': 'm=torch.nn.Linear(1,1,bias=False)\n'
                          'optimizer=torch.optim.SGD(m.parameters(),lr=.1)\n'
                          'result=sam_step(m,optimizer,lambda:m(torch.ones(2,1)).square().mean(),.1)\n',
-              'checks': [{'name': 'analytic quadratic uses the perturbed gradient once',
+              'checks': [{'name': 'the worked step by hand',
+                          'code': 'm = torch.nn.Linear(1, 1)\n'
+                                  'with torch.no_grad():\n'
+                                  '    m.weight.fill_(3)\n'
+                                  '    m.bias.fill_(4)\n'
+                                  'o = torch.optim.SGD(m.parameters(), lr=0.1)\n'
+                                  'r = sam_step(m, o, lambda: (m.weight.square().sum() + '
+                                  'm.bias.square().sum()) / 2, 0.5)\n'
+                                  "norm = round(r['norm'], 4)\n"
+                                  "assert norm == 5.0, 'The first gradient is (3, 4) over weight and "
+                                  "bias together, so the global norm is 5.'\n"
+                                  'got = (round(m.weight.item(), 4), round(m.bias.item(), 4))\n'
+                                  "assert got == (2.67, 3.56), 'Perturb to (3.3, 4.4), take the "
+                                  'gradient there, restore (3, 4), then step: 3 - 0.1 * 3.3 = 2.67 and '
+                                  '4 - 0.1 * 4.4 = 3.56. (2.7, 3.6) means the first gradient was used, '
+                                  '(2.97, 3.96) that the weights were not restored, (2.65, 3.55) that '
+                                  "each parameter used its own norm.'\n"},
+                         {'name': 'analytic quadratic uses the perturbed gradient once',
                           'code': 'm = torch.nn.Linear(1, 1, bias=False)\n'
                                   'with torch.no_grad():\n'
                                   '    m.weight.fill_(2)\n'
@@ -340,7 +357,22 @@ SPECS = {'torchfocal': {'entry': 'focal_loss',
                          'y=torch.tensor([[[1,2],[0,-100]]])\n'
                          'result=dpo_loss(p,r,y,.5)\n'
                          'result.backward()\n',
-              'checks': [{'name': 'equal policy and reference yield log two',
+              'checks': [{'name': 'the worked pair by hand',
+                          'code': 'import math\n'
+                                  'def row(lps):\n'
+                                  '    return [[lp, math.log(-math.expm1(lp))] for lp in lps]\n'
+                                  'policy = torch.tensor([[row([-9, -1, -2]), row([-9, -2, -3])]], '
+                                  'dtype=torch.float64)\n'
+                                  'reference = torch.tensor([[row([-9, -2, -2]), row([-9, -2, -3])]], '
+                                  'dtype=torch.float64)\n'
+                                  'targets = torch.tensor([[[-100, 0, 0], [-100, 0, 0]]])\n'
+                                  'got = round(dpo_loss(policy, reference, targets, 0.5).item(), 3)\n'
+                                  "assert got == 0.474, 'Body example: policy margin (-3) - (-5) = 2, "
+                                  'reference margin (-4) - (-5) = 1, so margin 1 and loss '
+                                  'softplus(-0.5) = 0.474. 0.576 means the log probabilities were '
+                                  'averaged, 0.313 that the reference margin or beta was left out, '
+                                  "0.974 that chosen and rejected were swapped.'\n"},
+                         {'name': 'equal policy and reference yield log two',
                           'code': 'import math\n'
                                   'p = torch.randn(2, 2, 3, 4, dtype=torch.float64)\n'
                                   'y = torch.tensor([[[1, 2, -100], [0, 1, 2]], [[0, 1, 2], [2, -100, '

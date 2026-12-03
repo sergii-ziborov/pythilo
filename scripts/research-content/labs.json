@@ -48,6 +48,10 @@
     "fixture": "m=torch.nn.Linear(1,1,bias=False)\noptimizer=torch.optim.SGD(m.parameters(),lr=.1)\nresult=sam_step(m,optimizer,lambda:m(torch.ones(2,1)).square().mean(),.1)\n",
     "checks": [
       {
+        "name": "the worked step by hand",
+        "code": "m = torch.nn.Linear(1, 1)\nwith torch.no_grad():\n    m.weight.fill_(3)\n    m.bias.fill_(4)\no = torch.optim.SGD(m.parameters(), lr=0.1)\nr = sam_step(m, o, lambda: (m.weight.square().sum() + m.bias.square().sum()) / 2, 0.5)\nnorm = round(r['norm'], 4)\nassert norm == 5.0, 'The first gradient is (3, 4) over weight and bias together, so the global norm is 5.'\ngot = (round(m.weight.item(), 4), round(m.bias.item(), 4))\nassert got == (2.67, 3.56), 'Perturb to (3.3, 4.4), take the gradient there, restore (3, 4), then step: 3 - 0.1 * 3.3 = 2.67 and 4 - 0.1 * 4.4 = 3.56. (2.7, 3.6) means the first gradient was used, (2.97, 3.96) that the weights were not restored, (2.65, 3.55) that each parameter used its own norm.'\n"
+      },
+      {
         "name": "analytic quadratic uses the perturbed gradient once",
         "code": "m = torch.nn.Linear(1, 1, bias=False)\nwith torch.no_grad():\n    m.weight.fill_(2)\no = torch.optim.SGD(m.parameters(), lr=0.1)\nr = sam_step(m, o, lambda: m.weight.square().sum(), 0.5)\nassert abs(m.weight.item() - 1.5) < 1e-06 and abs(r['norm'] - 4) < 1e-06, 'Contract failed: analytic quadratic uses the perturbed gradient once.'\n"
       },
@@ -76,12 +80,6 @@
         "Start with the first check, worked in the body: gradient (3, 4), global norm 5, perturbation (0.3, 0.4), second gradient (3.3, 4.4), then one step from the restored (3, 4) to (2.67, 3.56).",
         "Snapshot the trainable parameters with `p.detach().clone()` before the first closure. Copy them back with `p.copy_(saved)` under `torch.no_grad()` before `optimizer.step()`, and also in an `except` block that clears gradients and raises again.",
         "Validate before changing anything: rho finite and nonnegative, and the optimizer's parameters the same objects as the model's trainable parameters, each listed once. Raise `ValueError` otherwise."
-      ],
-      "checksBefore": [
-        {
-          "name": "the worked step by hand",
-          "code": "m = torch.nn.Linear(1, 1)\nwith torch.no_grad():\n    m.weight.fill_(3)\n    m.bias.fill_(4)\no = torch.optim.SGD(m.parameters(), lr=0.1)\nr = sam_step(m, o, lambda: (m.weight.square().sum() + m.bias.square().sum()) / 2, 0.5)\nnorm = round(r['norm'], 4)\nassert norm == 5.0, 'The first gradient is (3, 4) over weight and bias together, so the global norm is 5.'\ngot = (round(m.weight.item(), 4), round(m.bias.item(), 4))\nassert got == (2.67, 3.56), 'Perturb to (3.3, 4.4), take the gradient there, restore (3, 4), then step: 3 - 0.1 * 3.3 = 2.67 and 4 - 0.1 * 4.4 = 3.56. (2.7, 3.6) means the first gradient was used, (2.97, 3.96) that the weights were not restored, (2.65, 3.55) that each parameter used its own norm.'\n"
-        }
       ]
     }
   },
@@ -242,6 +240,10 @@
     "fixture": "p=torch.zeros(1,2,2,3,requires_grad=True)\nr=torch.zeros_like(p,requires_grad=True)\ny=torch.tensor([[[1,2],[0,-100]]])\nresult=dpo_loss(p,r,y,.5)\nresult.backward()\n",
     "checks": [
       {
+        "name": "the worked pair by hand",
+        "code": "import math\ndef row(lps):\n    return [[lp, math.log(-math.expm1(lp))] for lp in lps]\npolicy = torch.tensor([[row([-9, -1, -2]), row([-9, -2, -3])]], dtype=torch.float64)\nreference = torch.tensor([[row([-9, -2, -2]), row([-9, -2, -3])]], dtype=torch.float64)\ntargets = torch.tensor([[[-100, 0, 0], [-100, 0, 0]]])\ngot = round(dpo_loss(policy, reference, targets, 0.5).item(), 3)\nassert got == 0.474, 'Body example: policy margin (-3) - (-5) = 2, reference margin (-4) - (-5) = 1, so margin 1 and loss softplus(-0.5) = 0.474. 0.576 means the log probabilities were averaged, 0.313 that the reference margin or beta was left out, 0.974 that chosen and rejected were swapped.'\n"
+      },
+      {
         "name": "equal policy and reference yield log two",
         "code": "import math\np = torch.randn(2, 2, 3, 4, dtype=torch.float64)\ny = torch.tensor([[[1, 2, -100], [0, 1, 2]], [[0, 1, 2], [2, -100, -100]]])\nassert abs(dpo_loss(p, p.clone(), y, 0.7).item() - math.log(2)) < 1e-12, 'Contract failed: equal policy and reference yield log two.'\n"
       },
@@ -270,12 +272,6 @@
         "Start with the first check, the body's example: summed log probabilities -3 and -5 under the policy, -4 and -5 under the reference, margin 1, loss softplus(-0.5) = 0.474.",
         "Take `log_softmax(-1)`, replace -100 targets by 0 so `gather` works, multiply the gathered values by `targets != -100` and sum over time. Do not divide by the length.",
         "Use `reference.detach()`, and check shapes, labels and beta before any arithmetic so bad input raises `ValueError`."
-      ],
-      "checksBefore": [
-        {
-          "name": "the worked pair by hand",
-          "code": "import math\ndef row(lps):\n    return [[lp, math.log(-math.expm1(lp))] for lp in lps]\npolicy = torch.tensor([[row([-9, -1, -2]), row([-9, -2, -3])]], dtype=torch.float64)\nreference = torch.tensor([[row([-9, -2, -2]), row([-9, -2, -3])]], dtype=torch.float64)\ntargets = torch.tensor([[[-100, 0, 0], [-100, 0, 0]]])\ngot = round(dpo_loss(policy, reference, targets, 0.5).item(), 3)\nassert got == 0.474, 'Body example: policy margin (-3) - (-5) = 2, reference margin (-4) - (-5) = 1, so margin 1 and loss softplus(-0.5) = 0.474. 0.576 means the log probabilities were averaged, 0.313 that the reference margin or beta was left out, 0.974 that chosen and rejected were swapped.'\n"
-        }
       ]
     }
   },

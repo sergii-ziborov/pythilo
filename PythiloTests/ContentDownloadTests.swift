@@ -109,7 +109,8 @@ final class ContentDownloadTests: XCTestCase {
             let folder = try XCTUnwrap(store.location("labs-\(topic.id)"))
             let answer = try String(contentsOf: folder.appending(path: "labcode/\(lab.id).practice.answer.py"), encoding: .utf8)
             XCTAssertEqual(answer, lesson.solution, lab.id)
-            XCTAssertEqual(lesson.checks.count, 5)
+            // SAM and DPO open with a step worked by hand before the five contract checks.
+            XCTAssertEqual(lesson.checks.count, ["research-torchsam", "research-torchdpo"].contains(lesson.id) ? 6 : 5, lesson.id)
         }
         XCTAssertEqual(store.phases.filter { $0.value == .installed }.count, 9)
     }

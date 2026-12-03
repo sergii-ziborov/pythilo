@@ -102,7 +102,8 @@ final class LabsTests: XCTestCase {
             XCTAssertEqual(result?.truncated, false, lab.id)
             checkCount += result?.checks.count ?? 0
         }
-        XCTAssertEqual(checkCount, 183)
+        // 180 contract checks, plus the step worked by hand in SAM, DPO and masked attention.
+        XCTAssertEqual(checkCount, 186)
     }
 
     func testEveryStarterFailsWithAReadableMessage() async throws {
