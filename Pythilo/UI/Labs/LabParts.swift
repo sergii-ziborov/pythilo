@@ -113,6 +113,40 @@ struct LabVerdict: View {
     }
 }
 
+/// The code each kind of run used, so a result on screen stays tied to the code it ran on.
+/// Only one job runs at a time, so a result belongs to the code last sent for its kind.
+struct LabRunSources {
+    enum Kind { case trace, scale }
+    private var sent: [Kind: String] = [:]
+    private var shown: [Kind: String] = [:]
+
+    /// Call with what `RunSession.submit` returned: nil means the job was not started.
+    mutating func sent(_ kind: Kind, _ source: String, job: String?) {
+        if job != nil { sent[kind] = source }
+    }
+
+    /// A result of this kind arrived for the code last sent.
+    mutating func arrived(_ kind: Kind) { shown[kind] = sent[kind] }
+
+    /// The result on screen ran on code other than `current`.
+    func isStale(_ kind: Kind, current: String) -> Bool {
+        shown[kind].map { $0 != current } ?? false
+    }
+}
+
+/// Over a result whose code has changed since it ran, until it runs again.
+struct LabStaleNote: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "clock.arrow.circlepath")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(AppTheme.amber)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("lab-stale")
+    }
+}
+
 /// Errors the lab could not turn into a result, such as a syntax error.
 struct LabErrors: View {
     private let session = RunSession.shared

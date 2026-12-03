@@ -3,6 +3,10 @@
   "title": "Data and notebooks",
   "summary": "NumPy arrays, aggregates, cleaning CSV data and reproducible runs.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "numpy-arrays",

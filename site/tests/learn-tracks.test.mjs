@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { courseIcon, courseIconIds, groupByTrack, learnTracks, nextLesson, trackOf } from '../lib/learn-tracks.ts';
+import { courseIcon, courseIconIds, groupByTrack, learnEntrances, learnTracks, nextLesson, trackOf } from '../lib/learn-tracks.ts';
 import { learnIcons } from '../lib/learn-icons.ts';
 
 const courses = JSON.parse(readFileSync(new URL('../content/courses.json', import.meta.url))).courses;
@@ -60,11 +60,11 @@ test('every track and course has a drawn icon', () => {
 test('the next lesson follows the most recent progress through the track order', () => {
   const order = groupByTrack(courses).flatMap(group => group.courses).map(course => ({ id: course.id, lessons: course.lessons.map(lesson => lesson.id) }));
   const [first, second] = order;
-  assert.equal(first.id, 'foundations');
-  assert.deepEqual(nextLesson(order, {}), { course: 'foundations', lesson: first.lessons[0], index: 0, started: false });
+  assert.equal(first.id, 'first-steps');
+  assert.deepEqual(nextLesson(order, {}), { course: 'first-steps', lesson: first.lessons[0], index: 0, started: false });
   const passed = (course, index, at) => ({ [`${course.id}/${course.lessons[index]}`]: { passed: at } });
   // After the lesson passed last, skipping ones already passed.
-  assert.deepEqual(nextLesson(order, { ...passed(first, 0, 1), ...passed(first, 1, 2) }), { course: 'foundations', lesson: first.lessons[2], index: 2, started: true });
+  assert.deepEqual(nextLesson(order, { ...passed(first, 0, 1), ...passed(first, 1, 2) }), { course: first.id, lesson: first.lessons[2], index: 2, started: true });
   assert.equal(nextLesson(order, { ...passed(first, 4, 5), ...passed(first, 5, 1) }).index, 6);
   // The course worked on most recently wins over an earlier one.
   assert.equal(nextLesson(order, { ...passed(first, 0, 1), ...passed(second, 3, 9) }).course, second.id);
@@ -77,4 +77,31 @@ test('the next lesson follows the most recent progress through the track order',
   assert.equal(nextLesson(order, everything), null);
   // Entries for lessons that no longer exist are ignored.
   assert.equal(nextLesson(order, { 'gone/lesson': { passed: 5 } }).started, false);
+});
+
+test('the two ways in lead to real courses, match the app and say who each is for', () => {
+  const byId = new Map(courses.map(course => [course.id, course]));
+  assert.deepEqual(learnEntrances.map(entrance => entrance.id), ['new', 'experienced']);
+  for (const entrance of learnEntrances) assert.ok(byId.has(entrance.course), entrance.course);
+  // The same courses and titles as LearnEntrance in the app.
+  const source = readFileSync(new URL('../../Pythilo/UI/Learn/LearnViews.swift', import.meta.url), 'utf8');
+  const enumSource = source.slice(source.indexOf('enum LearnEntrance'), source.indexOf('struct EntranceChoice'));
+  const cases = name => {
+    const block = enumSource.slice(enumSource.indexOf(`var ${name}: String {`));
+    return Object.fromEntries([...block.slice(0, block.indexOf('\n    }')).matchAll(/case \.(\w+): "([^"]+)"/g)].map(([, id, value]) => [id, value]));
+  };
+  assert.deepEqual(cases('courseID'), Object.fromEntries(learnEntrances.map(entrance => [entrance.id, entrance.course])));
+  assert.deepEqual(cases('title'), Object.fromEntries(learnEntrances.map(entrance => [entrance.id, entrance.title])));
+  // The beginner course assumes nothing and runs in the browser; the other way in builds on it.
+  const [beginner, experienced] = learnEntrances.map(entrance => byId.get(entrance.course));
+  assert.equal(beginner.level, 'Beginner');
+  assert.deepEqual(beginner.prerequisites, []);
+  assert.ok(beginner.lessons.every(lesson => lesson.missing.length === 0 && lesson.packages.length === 0), 'beginner lessons need no packages');
+  assert.deepEqual(experienced.prerequisites, [beginner.id]);
+  // Every course says who it is for, and names only real courses it comes after.
+  for (const course of courses) {
+    assert.ok(Array.isArray(course.prerequisites), course.id);
+    for (const id of course.prerequisites) assert.ok(byId.get(id)?.kind === 'path' && id !== course.id, `${course.id}: ${id}`);
+    if (course.kind === 'path') assert.ok(['Beginner', 'Intermediate', 'Advanced'].includes(course.level), course.id);
+  }
 });

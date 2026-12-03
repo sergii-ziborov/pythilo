@@ -3,6 +3,11 @@
   "title": "Python: transactions and resilient services",
   "summary": "Twelve production-oriented contracts: transactional outbox, deduplication, optimistic concurrency, savepoints, pagination, migrations, overload controls and service objectives. SQLite and injected clocks make failure paths reproducible.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "sqlite",
+    "architecture"
+  ],
   "lessons": [
     {
       "id": "sys-outbox",

@@ -47,6 +47,39 @@ final class CourseNavigationTests: XCTestCase {
         add(screenshot)
     }
 
+    /// The checks that pass in the lesson pass under pytest in the project it is kept as.
+    func testALessonKeptAsAProjectPassesItsChecksInTheTerminal() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tab", "learn", "-openLesson", "values-and-names", "-lessonMode", "code"]
+        app.launch()
+        XCTAssertTrue(app.buttons["lesson-check"].waitForExistence(timeout: 30))
+        while let hint = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hint '")).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+            hint.tap()
+        }
+        app.buttons["Solution"].tap()
+        app.buttons["Show the solution"].tap()
+        app.buttons["lesson-check"].coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.18)).tap()
+        XCTAssertTrue(app.navigationBars["All checks passed"].waitForExistence(timeout: 30))
+        let keep = app.buttons["Keep as a project"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+
+        let terminal = app.buttons["panel-terminal"]
+        XCTAssertTrue(terminal.waitForExistence(timeout: 30))
+        terminal.tap()
+        let field = app.textFields["terminal-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("pytest -q\n")
+        let passed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '5 passed' OR value CONTAINS '5 passed'")).firstMatch
+        XCTAssertTrue(passed.waitForExistence(timeout: 60), "pytest reports the lesson's five checks as passed")
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "lesson-project-pytest"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     func testLabTabCanOpenItsRelatedLessonAndReturnToPractice() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

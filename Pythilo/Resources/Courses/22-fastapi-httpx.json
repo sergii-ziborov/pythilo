@@ -3,6 +3,12 @@
   "title": "FastAPI and HTTPX in practice",
   "summary": "Fourteen offline API lessons: requests, response models, dependencies, routers, middleware, background tasks, HTTP clients and a small CRUD service.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "pydantic",
+    "async",
+    "web"
+  ],
   "lessons": [
     {
       "id": "api-paths",

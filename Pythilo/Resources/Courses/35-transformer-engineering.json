@@ -3,15 +3,24 @@
   "title": "Transformers: implementation and training",
   "summary": "Real PyTorch CPU tensor operations, independent checks and three composed projects. Run in Pythilo; no external weights, GPU or service required.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "llm",
+    "pytorch-training"
+  ],
   "lessons": [
     {
       "id": "pt-torchsdpa",
       "title": "Mask attention with finite empty-row gradients",
-      "body": "# Mask attention with finite empty-row gradients\n\nCausal, padding and authorization constraints eventually become a participation mask over attention scores. Mask meaning varies between APIs, so this exercise explicitly uses true for an admitted key. A row with no admitted key is an important edge case: ordinary softmax of all negative infinity produces an undefined intermediate. The implementation must avoid that intermediate before multiplying the final mask. Checks examine finite backward values and forbidden-key gradients as well as forward outputs, so replacing a visible NaN after an invalid computation is insufficient.\n\n```python\nimport torch\nallow = torch.tensor([[True, False]])\nprint(allow.any(-1, keepdim=True))\n```\n\n## Review the design\n\nMask semantics and the loss denominator are separate contracts. Fused backends and mixed precision need their own numerical and performance validation.\n",
+      "body": "# Mask attention with finite empty-row gradients\n\nCausal, padding and authorization constraints all become a participation mask over attention scores. Mask meaning varies between APIs; here True means a key is allowed.\n\n## Work one query by hand\n\nWith D = 4, divide each dot product by the square root of 4. The query's dot products with the three keys are 2, 0 and 16, so the scores are 1, 0 and 8. Key 2 is forbidden, so its score becomes -inf and softmax runs over 1 and 0: e/(e + 1) = 0.731 and 0.269. Unmasked, key 2 would take almost all the weight.\n\n```python\nimport torch\nq = torch.tensor([[1., 1., 1., 1.]])\nk = torch.tensor([[1., 1., 0., 0.],\n                  [0., 0., 0., 0.],\n                  [4., 4., 4., 4.]])\nv = torch.tensor([[1., 0.], [0., 1.],\n                  [9., 9.]])\nallow = torch.tensor([[True, True, False]])\ns = q @ k.T / 4 ** 0.5   # 1, 0, 8\ns = s.masked_fill(~allow, float('-inf'))\nw = s.softmax(-1)        # .731, .269, 0\nprint(w @ v)             # .731, .269\n```\n\nA query with no allowed key is the edge case: softmax over only -inf is 0/0, giving `nan` in the output and the gradients. Avoid that intermediate before multiplying by the mask. Patching a visible `nan` afterwards can still leave `nan` in the gradients, and the checks examine backward values too.\n\n## Review the design\n\nMask semantics and the loss denominator are separate contracts. Fused backends and mixed precision need their own numerical and performance validation.\n",
       "task": "For aligned q[B,H,Q,D], k[B,H,K,D], v[B,H,K,V], compute softmax(q@k.T/sqrt(D)) over allowed keys, then multiply by v. allow is boolean [B,1-or-H,Q,K], True means participate. Return output and weights. A fully forbidden query must produce zero weights/output and finite zero gradients, not NaN. Validate nonempty dimensions and exact mask shape/type. Use actual differentiable tensor operations; dropout is zero.",
       "starter": "import torch\n\n\ndef masked_attention(q, k, v, allow):\n    return None\n",
       "solution": "import math\nimport torch\n\n\ndef masked_attention(q, k, v, allow):\n    if q.ndim != 4 or k.ndim != 4 or v.ndim != 4 or k.shape[:3] != v.shape[:3] or q.shape[:2] != k.shape[:2] or q.shape[-1] != k.shape[-1]:\n        raise ValueError('aligned batch, head and attention dimensions required')\n    b, h, length, width = q.shape\n    if not width or not length or k.shape[2] == 0:\n        raise ValueError('nonempty queries and keys required')\n    if allow.dtype != torch.bool or allow.ndim != 4 or allow.shape[0] != b or allow.shape[1] not in (1, h) or allow.shape[2:] != (length, k.shape[2]):\n        raise ValueError('boolean [B,1-or-H,Q,K] participation mask required')\n    scores = q @ k.transpose(-2, -1) / math.sqrt(width)\n    active = allow.any(dim=-1, keepdim=True)\n    scores = scores.masked_fill(~allow, float('-inf'))\n    scores = torch.where(active, scores, torch.zeros_like(scores))\n    weights = torch.softmax(scores, dim=-1) * allow.to(scores.dtype)\n    return weights @ v, weights\n",
       "checks": [
+        {
+          "name": "the worked query by hand",
+          "code": "import math\nq = torch.tensor([[[[1., 1., 1., 1.]]]])\nk = torch.tensor([[[[1., 1., 0., 0.], [0., 0., 0., 0.], [4., 4., 4., 4.]]]])\nv = torch.tensor([[[[1., 0.], [0., 1.], [9., 9.]]]])\nout, w = masked_attention(q, k, v, torch.tensor([[[[True, True, False]]]]))\ngot = [round(x, 3) for x in w[0, 0, 0].tolist()]\nassert got == [0.731, 0.269, 0.0], 'Body example: the scaled scores are 1, 0 and 8, key 2 is forbidden, so softmax over 1 and 0 gives 0.731, 0.269 and exactly 0. Most weight on key 2 means the mask was not applied before softmax; 0.881 and 0.119 mean the division by sqrt(D) is missing.'\na = math.e / (math.e + 1)\nassert torch.allclose(out, torch.tensor([[[[a, 1 - a]]]])), 'The output is 0.731 times v0 plus 0.269 times v1, which is [0.731, 0.269].'\n"
+        },
         {
           "name": "allowed values and exact forbidden probabilities",
           "code": "q=torch.tensor([[[[1.,0.],[0.,1.]]]],requires_grad=True)\nk=torch.tensor([[[[1.,0.],[0.,1.]]]],requires_grad=True)\nv=torch.tensor([[[[2.,0.],[0.,4.]]]],requires_grad=True)\nout,w=masked_attention(q,k,v,torch.tensor([[[[True,False],[True,True]]]]))\nassert torch.equal(out[0,0,0],v[0,0,0]) and w[0,0,0,1].item()==0\nassert torch.allclose(w.sum(-1),torch.ones(1,1,2))\n"
@@ -30,9 +39,9 @@
         }
       ],
       "hints": [
-        "Write down the tensor shapes and the state this function owns.",
-        "Check the independent cases, then compare forward values and gradients or resumed state.",
-        "Mask semantics and the loss denominator are separate contracts. Fused backends and mixed precision need their own numerical and performance validation."
+        "Start with the first check, the body's example: scores 1, 0 and 8 after dividing by the square root of 4; with key 2 forbidden the weights are 0.731, 0.269 and 0.",
+        "For rows with no allowed key, compute `active = allow.any(-1, keepdim=True)` and give those rows plain zero scores with `torch.where` before softmax. Then multiply the weights by the mask.",
+        "Validate first: four-dimensional aligned q, k and v, nonempty sizes, and a boolean mask whose shape is exactly [B, 1 or H, Q, K]. Raise `ValueError` otherwise."
       ],
       "explanation": "Mask semantics and the loss denominator are separate contracts. Fused backends and mixed precision need their own numerical and performance validation."
     },

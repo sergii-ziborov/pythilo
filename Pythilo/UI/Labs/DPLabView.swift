@@ -47,6 +47,7 @@ struct DPLabView: View {
     @State private var trace: DPLabTrace?
     @State private var write = 0.0
     @State private var measure: LabScaleResult?
+    @State private var runs = LabRunSources()
     @State private var bridge = EditorKeyboardBridge()
     private let session = RunSession.shared
 
@@ -63,8 +64,14 @@ struct DPLabView: View {
                     LabScaleButton(action: runMeasure)
                     if session.isBusy { LabActionButton(title: "Stop", action: session.stop) }
                 }
-                if let trace, trace.problem == problem.rawValue { traceView(trace) }
-                if let measure, measure.variant == problem.rawValue { LabScaleCard(result: measure) }
+                if let trace, trace.problem == problem.rawValue {
+                    if runs.isStale(.trace, current: source.wrappedValue) { LabStaleNote(text: "You changed the code. This trace is from the earlier version. Trace again to update it.") }
+                    traceView(trace)
+                }
+                if let measure, measure.variant == problem.rawValue {
+                    if runs.isStale(.scale, current: source.wrappedValue) { LabStaleNote(text: "You changed the code. These timings are from the earlier version. Run How it scales again to update them.") }
+                    LabScaleCard(result: measure)
+                }
                 LabErrors()
             }
             .padding(16)
@@ -78,9 +85,11 @@ struct DPLabView: View {
             session.onCustom = { kind, data in
                 if kind == "lab_dp_trace", let value = try? JSONDecoder().decode(DPLabTrace.self, from: data) {
                     trace = value
+                    runs.arrived(.trace)
                     write = Double(max(0, value.writes.count - 1))
                 } else if kind == "lab_scale", let value = try? JSONDecoder().decode(LabScaleResult.self, from: data) {
                     measure = value
+                    runs.arrived(.scale)
                 }
             }
         }
@@ -105,13 +114,13 @@ struct DPLabView: View {
     private func runTrace() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_dp_trace", "problem": problem.rawValue, "source": source.wrappedValue], label: "trace")
+        runs.sent(.trace, source.wrappedValue, job: session.submit(["kind": "lab_dp_trace", "problem": problem.rawValue, "source": source.wrappedValue], label: "trace"))
     }
 
     private func runMeasure() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_dp_measure", "problem": problem.rawValue, "source": source.wrappedValue], label: "scale")
+        runs.sent(.scale, source.wrappedValue, job: session.submit(["kind": "lab_dp_measure", "problem": problem.rawValue, "source": source.wrappedValue], label: "scale"))
     }
 
     private func traceView(_ trace: DPLabTrace) -> some View {

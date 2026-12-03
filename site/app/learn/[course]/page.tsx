@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { CourseView } from "@/components/learn/course-view";
+import { Assumes, whereItRuns } from "@/components/learn/course-facts";
 import { accentStyle, LearnIcon } from "@/components/learn/icon";
 import { courseById, courseLabel, courses } from "@/lib/courses";
 import { courseItem, coursePlace } from "@/lib/learn-catalog";
@@ -39,11 +40,12 @@ export default async function CoursePage({ params }: { params: Promise<{ course:
           </div>
         </div>
         <p className="learn-course-summary">{course.summary}</p>
+        <p className="learn-course-assumes"><Assumes course={item} /></p>
         <ul className="learn-course-facts" role="list">
           <li>{item.lessons.length} {units}</li>
           {item.level ? <li>{item.level}</li> : null}
           {item.time ? <li><LearnIcon name="clock" size={15} />{item.time}</li> : null}
-          {item.appCount ? <li className="learn-app" title={`${item.appCount} of ${item.lessons.length} ${units} run only in the Pythilo app`}><LearnIcon name="phone" size={15} />App required{item.appCount < item.lessons.length ? ` · ${item.appCount}` : ""}</li> : null}
+          {item.appCount ? <li className="learn-app" title={`${item.appCount} of ${item.lessons.length} ${units} run only in the Pythilo app`}><LearnIcon name="phone" size={15} />App required{item.appCount < item.lessons.length ? ` · ${item.appCount}` : ""}</li> : <li>{whereItRuns(item)}</li>}
         </ul>
       </header>
       <CourseView course={item} after={next ? { id: next.id, title: next.title } : undefined} />

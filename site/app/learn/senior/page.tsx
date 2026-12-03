@@ -13,7 +13,7 @@ const byId = (id: string) => courses.find(course => course.id === id)!;
 /** Each path takes the icon and colour of the Learn track with the same id. */
 const trackFor = (id: string) => learnTracks.find(track => track.id === id) ?? learnTracks[0];
 export default function SeniorPathsPage() {
-  const advanced = courses.filter(course => course.order >= 25);
+  const advanced = courses.filter(course => course.level === 'Advanced');
   const projects = advanced.flatMap(course => course.lessons).filter(lesson => lesson.title.startsWith('Project:'));
   const labs = allLabs.filter(lab => lab.lessons?.some(id => advanced.some(course => course.lessons.some(lesson => lesson.id === id))));
   return <><SiteHeader current="learn" /><main className="page learn-page learn-senior">

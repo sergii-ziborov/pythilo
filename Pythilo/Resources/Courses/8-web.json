@@ -3,6 +3,10 @@
   "title": "Web and backend",
   "summary": "HTTP, JSON, URLs, WSGI, Flask and how Django routes requests.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "http-and-json",

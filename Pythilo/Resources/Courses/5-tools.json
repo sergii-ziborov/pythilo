@@ -3,6 +3,10 @@
   "title": "Tools you work with",
   "summary": "Tests, tracebacks, debugging, linting and profiling, then command lines, files, regexes, settings, SQLite and packages.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "writing-tests",
@@ -290,23 +294,23 @@
       "checks": [
         {
           "name": "counts by suffix",
-          "code": "from pathlib import Path\nroot = Path(\"t1\")\nroot.mkdir()\nfor name in [\"a.txt\", \"b.TXT\", \"c.jpg\", \"README\"]:\n    (root / name).write_text(name)\ngot = tidy(root)\nassert got == {\"txt\": 2, \"jpg\": 1, \"other\": 1}, got"
+          "code": "import shutil\nfor _folder in (\"t1\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nroot = Path(\"t1\")\nroot.mkdir()\nfor name in [\"a.txt\", \"b.TXT\", \"c.jpg\", \"README\"]:\n    (root / name).write_text(name)\ngot = tidy(root)\nassert got == {\"txt\": 2, \"jpg\": 1, \"other\": 1}, got"
         },
         {
           "name": "files land in place, unchanged",
-          "code": "from pathlib import Path\nroot = Path(\"t2\")\nroot.mkdir()\nfor name in [\"a.txt\", \"b.TXT\", \"c.jpg\", \"README\"]:\n    (root / name).write_text(name)\ntidy(root)\ngot = sorted(p.relative_to(root).as_posix() for p in root.rglob(\"*\") if p.is_file())\nassert got == [\"jpg/c.jpg\", \"other/README\", \"txt/a.txt\", \"txt/b.TXT\"], got\nassert (root / \"txt\" / \"b.TXT\").read_text() == \"b.TXT\", \"contents changed\""
+          "code": "import shutil\nfor _folder in (\"t2\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nroot = Path(\"t2\")\nroot.mkdir()\nfor name in [\"a.txt\", \"b.TXT\", \"c.jpg\", \"README\"]:\n    (root / name).write_text(name)\ntidy(root)\ngot = sorted(p.relative_to(root).as_posix() for p in root.rglob(\"*\") if p.is_file())\nassert got == [\"jpg/c.jpg\", \"other/README\", \"txt/a.txt\", \"txt/b.TXT\"], got\nassert (root / \"txt\" / \"b.TXT\").read_text() == \"b.TXT\", \"contents changed\""
         },
         {
           "name": "subfolders are left alone",
-          "code": "from pathlib import Path\nroot = Path(\"t3\")\n(root / \"keep\").mkdir(parents=True)\n(root / \"keep\" / \"inside.txt\").write_text(\"x\")\n(root / \"top.txt\").write_text(\"y\")\ngot = tidy(root)\nassert got == {\"txt\": 1}, got\nassert (root / \"keep\" / \"inside.txt\").exists(), \"keep/ should not move\"\nassert (root / \"txt\" / \"top.txt\").exists(), \"top.txt should be in txt/\""
+          "code": "import shutil\nfor _folder in (\"t3\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nroot = Path(\"t3\")\n(root / \"keep\").mkdir(parents=True)\n(root / \"keep\" / \"inside.txt\").write_text(\"x\")\n(root / \"top.txt\").write_text(\"y\")\ngot = tidy(root)\nassert got == {\"txt\": 1}, got\nassert (root / \"keep\" / \"inside.txt\").exists(), \"keep/ should not move\"\nassert (root / \"txt\" / \"top.txt\").exists(), \"top.txt should be in txt/\""
         },
         {
           "name": "dotfiles and double suffixes",
-          "code": "from pathlib import Path\nroot = Path(\"t4\")\nroot.mkdir()\nfor name in [\".env\", \"backup.tar.gz\", \"notes.\"]:\n    (root / name).write_text(name)\ngot = tidy(str(root))\nassert got == {\"other\": 2, \"gz\": 1}, got\nassert (root / \"other\" / \".env\").exists(), \"where did .env go?\""
+          "code": "import shutil\nfor _folder in (\"t4\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nroot = Path(\"t4\")\nroot.mkdir()\nfor name in [\".env\", \"backup.tar.gz\", \"notes.\"]:\n    (root / name).write_text(name)\ngot = tidy(str(root))\nassert got == {\"other\": 2, \"gz\": 1}, got\nassert (root / \"other\" / \".env\").exists(), \"where did .env go?\""
         },
         {
           "name": "an empty folder",
-          "code": "from pathlib import Path\nPath(\"t5\").mkdir()\ngot = tidy(\"t5\")\nassert got == {}, got"
+          "code": "import shutil\nfor _folder in (\"t5\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nPath(\"t5\").mkdir()\ngot = tidy(\"t5\")\nassert got == {}, got"
         }
       ],
       "hints": [
@@ -434,19 +438,19 @@
       "checks": [
         {
           "name": "reads a standard pyvenv.cfg",
-          "code": "from pathlib import Path\nenv = Path(\"env1\")\nenv.mkdir()\n(env / \"pyvenv.cfg\").write_text(\n    \"home = /usr/local/bin\\n\"\n    \"include-system-site-packages = false\\n\"\n    \"version = 3.14.0\\n\"\n    \"executable = /usr/local/bin/python3.14\\n\"\n    \"command = /usr/local/bin/python3 -m venv /work/env1\\n\",\n    encoding=\"utf-8\",\n)\ngot = venv_info(env)\nwant = {\"home\": \"/usr/local/bin\", \"version\": \"3.14.0\", \"system_site_packages\": False}\nassert got == want, got"
+          "code": "import shutil\nfor _folder in (\"env1\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nenv = Path(\"env1\")\nenv.mkdir()\n(env / \"pyvenv.cfg\").write_text(\n    \"home = /usr/local/bin\\n\"\n    \"include-system-site-packages = false\\n\"\n    \"version = 3.14.0\\n\"\n    \"executable = /usr/local/bin/python3.14\\n\"\n    \"command = /usr/local/bin/python3 -m venv /work/env1\\n\",\n    encoding=\"utf-8\",\n)\ngot = venv_info(env)\nwant = {\"home\": \"/usr/local/bin\", \"version\": \"3.14.0\", \"system_site_packages\": False}\nassert got == want, got"
         },
         {
           "name": "the flag is a real bool",
-          "code": "from pathlib import Path\nfor name, text in [(\"env2\", \"true\"), (\"env3\", \"True\")]:\n    Path(name).mkdir()\n    Path(name, \"pyvenv.cfg\").write_text(\n        f\"home = /opt/py/bin\\ninclude-system-site-packages = {text}\\nversion = 3.13.5\\n\",\n        encoding=\"utf-8\",\n    )\n    got = venv_info(name)\n    assert got[\"system_site_packages\"] is True, got"
+          "code": "import shutil\nfor _folder in (\"env2\", \"env3\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nfor name, text in [(\"env2\", \"true\"), (\"env3\", \"True\")]:\n    Path(name).mkdir()\n    Path(name, \"pyvenv.cfg\").write_text(\n        f\"home = /opt/py/bin\\ninclude-system-site-packages = {text}\\nversion = 3.13.5\\n\",\n        encoding=\"utf-8\",\n    )\n    got = venv_info(name)\n    assert got[\"system_site_packages\"] is True, got"
         },
         {
           "name": "a folder that is not an environment",
-          "code": "from pathlib import Path\nPath(\"plain\").mkdir()\nassert venv_info(\"plain\") is None, venv_info(\"plain\")\nassert venv_info(\"no-such-folder\") is None, venv_info(\"no-such-folder\")"
+          "code": "import shutil\nfor _folder in (\"plain\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nPath(\"plain\").mkdir()\nassert venv_info(\"plain\") is None, venv_info(\"plain\")\nassert venv_info(\"no-such-folder\") is None, venv_info(\"no-such-folder\")"
         },
         {
           "name": "tolerant of spacing and blank lines",
-          "code": "from pathlib import Path\nPath(\"env4\").mkdir()\nPath(\"env4\", \"pyvenv.cfg\").write_text(\n    \"home=/opt/py/bin\\n\\nversion =3.12.8\\nprompt = 'web'\\n\",\n    encoding=\"utf-8\",\n)\ngot = venv_info(\"env4\")\nwant = {\"home\": \"/opt/py/bin\", \"version\": \"3.12.8\", \"system_site_packages\": False}\nassert got == want, got"
+          "code": "import shutil\nfor _folder in (\"env4\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nPath(\"env4\").mkdir()\nPath(\"env4\", \"pyvenv.cfg\").write_text(\n    \"home=/opt/py/bin\\n\\nversion =3.12.8\\nprompt = 'web'\\n\",\n    encoding=\"utf-8\",\n)\ngot = venv_info(\"env4\")\nwant = {\"home\": \"/opt/py/bin\", \"version\": \"3.12.8\", \"system_site_packages\": False}\nassert got == want, got"
         }
       ],
       "hints": [

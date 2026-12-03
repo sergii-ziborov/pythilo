@@ -75,7 +75,8 @@ def main():
     (PYTHON / 'finetune_projects/finetune-assets.json').write_bytes((ROOT / 'runtime/finetune-assets.json').read_bytes())
     (PYTHON / 'finetune_projects/fetch_assets_source.py').write_bytes((ROOT / 'scripts/fetch-finetune-assets.py').read_bytes())
     course = dict(id='finetuning-projects', title='Pretrained transformers & LoRA projects', kind='path',
-                  summary='Six complete CPU projects: real BERT-Tiny weights, review datasets, training, validation, exact resume and deployment artifacts.', lessons=[])
+                  summary='Six complete CPU projects: real BERT-Tiny weights, review datasets, training, validation, exact resume and deployment artifacts.',
+                  level='Advanced', prerequisites=['transformer-engineering'], lessons=[])
     catalog_file = LABS / 'catalog-expansion.json'
     catalog = json.loads(catalog_file.read_text())
     ids = {item[1] for item in PROJECTS}

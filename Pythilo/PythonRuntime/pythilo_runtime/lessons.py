@@ -1,4 +1,8 @@
-"""Checks a lesson's solution: run the file, then run each check in its namespace."""
+"""Checks a lesson's solution: run the file, then run each check in its namespace.
+
+A lesson kept as a project carries a copy of this file as lesson_checks.py, so
+its tests run with run_solution and run_check exactly as Check does here.
+"""
 
 import ast
 import contextlib
@@ -9,7 +13,11 @@ import sys
 import traceback
 import types
 
-from . import emit_json
+try:
+    from . import emit_json
+except ImportError:
+    # A copy in an exported lesson project has no package around it.
+    emit_json = None
 
 # Checks are written as `assert got == want, got`, and the bare value after the
 # comma is what Python would report: "None" tells a learner nothing. Each such
@@ -121,11 +129,45 @@ class _Explain(ast.NodeTransformer):
         return statements
 
 
-def _compile_check(code):
+def _compile_check(code, filename="<check>"):
     # Registered so a traceback through the check shows the check's own line.
-    linecache.cache["<check>"] = (len(code), None, code.splitlines(True), "<check>")
-    tree = _Explain().visit(ast.parse(code, "<check>"))
-    return compile(ast.fix_missing_locations(tree), "<check>", "exec")
+    linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
+    tree = _Explain().visit(ast.parse(code, filename))
+    return compile(ast.fix_missing_locations(tree), filename, "exec")
+
+
+def run_solution(path, module):
+    """Runs the file at `path` as `module`, with what it prints captured.
+
+    Returns (printed, error): the text it printed, which is also left in the
+    module as `_stdout`, and the exception it raised, or None. The code is
+    compiled with its real path, so tracebacks and breakpoints point into it.
+    """
+    module.__file__ = path
+    namespace = module.__dict__
+    captured = io.StringIO()
+    error = None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        with contextlib.redirect_stdout(captured):
+            exec(compile(source, path, "exec"), namespace)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as raised:
+        error = raised
+    namespace["_stdout"] = captured.getvalue()
+    namespace[_HELPER] = _Helper
+    return captured.getvalue(), error
+
+
+def run_check(code, namespace, name=None):
+    """Runs one check in the solution's namespace. A failing assert says what
+    came back and what was expected; what the check itself prints is dropped."""
+    namespace.setdefault(_HELPER, _Helper)
+    compiled = _compile_check(code, f"<check: {name}>" if name else "<check>")
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compiled, namespace)
 
 
 def _describe(error):
@@ -133,7 +175,7 @@ def _describe(error):
         return str(error)
     frames = traceback.extract_tb(error.__traceback__)
     for frame in reversed(frames):
-        if frame.filename in ("<check>", "solution.py") or frame.filename.endswith("/solution.py"):
+        if frame.filename.startswith("<check") or frame.filename == "solution.py" or frame.filename.endswith("/solution.py"):
             return f"{type(error).__name__}: {error} (line {frame.lineno}: {frame.line or ''})".strip()
     return f"{type(error).__name__}: {error}"
 
@@ -160,23 +202,11 @@ def check(job):
 def _check_in_module(job, module):
     path = job["path"]
     checks = job.get("checks") or []
-    module.__file__ = path
     namespace = module.__dict__
-    captured = io.StringIO()
-    load_error = None
     sys.path.insert(0, os.path.dirname(path))
-    try:
-        with open(path, encoding="utf-8") as handle:
-            source = handle.read()
-        with contextlib.redirect_stdout(captured):
-            exec(compile(source, path, "exec"), namespace)
-    except KeyboardInterrupt:
-        raise
-    except BaseException as error:
-        load_error = _describe(error)
-    sys.stdout.write(captured.getvalue())
-    namespace["_stdout"] = captured.getvalue()
-    namespace[_HELPER] = _Helper
+    printed, error = run_solution(path, module)
+    load_error = _describe(error) if error is not None else None
+    sys.stdout.write(printed)
     results = []
     for item in checks:
         name = item.get("name", "check")
@@ -184,9 +214,7 @@ def _check_in_module(job, module):
             results.append({"name": name, "ok": False, "message": load_error})
             continue
         try:
-            code = _compile_check(item["code"])
-            with contextlib.redirect_stdout(io.StringIO()):
-                exec(code, namespace)
+            run_check(item["code"], namespace)
             results.append({"name": name, "ok": True, "message": ""})
         except KeyboardInterrupt:
             raise

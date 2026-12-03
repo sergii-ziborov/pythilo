@@ -3,6 +3,11 @@
   "title": "Python: ownership and concurrency",
   "summary": "Twelve deeper exercises in resource ownership, reference lifetimes, context propagation, cancellation, bounded work and asynchronous shutdown. Use real Python objects and tasks.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "deeper",
+    "async"
+  ],
   "lessons": [
     {
       "id": "sr-exit-stack",

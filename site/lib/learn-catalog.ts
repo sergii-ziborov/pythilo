@@ -10,6 +10,8 @@ export type CourseItem = {
   /** Lessons that run only in the app. */
   appCount: number;
   level?: string; time?: string;
+  /** The courses whose content this one assumes, in order. Empty: no programming experience needed. */
+  prerequisites: { id: string; title: string }[];
 };
 export type TrackItem = Pick<LearnTrack, "id" | "title" | "short" | "blurb" | "icon" | "accent"> & { courses: CourseItem[] };
 
@@ -26,8 +28,10 @@ export function courseItem(course: Course): CourseItem {
       ...(lesson.level ? { meta: lesson.minutes ? `${lesson.level} · ${lesson.minutes} min` : lesson.level } : {}),
     })),
     appCount: course.lessons.filter(lesson => lesson.missing.length > 0).length,
-    ...(levels.length ? { level: levels.length > 1 ? `${levels[0]} to ${levels[levels.length - 1]}` : levels[0] } : {}),
+    // The course's own level; interview practice has one per task, so it shows their range.
+    ...(course.level ? { level: course.level } : levels.length ? { level: levels.length > 1 ? `${levels[0]} to ${levels[levels.length - 1]}` : levels[0] } : {}),
     ...(minutes ? { time: hours(minutes) } : {}),
+    prerequisites: course.prerequisites.flatMap(id => { const found = courses.find(item => item.id === id); return found ? [{ id, title: found.title }] : []; }),
   };
 }
 

@@ -18,6 +18,9 @@ struct Lesson: Codable, Identifiable, Hashable, Sendable {
     let checks: [LessonCheck]
     let hints: [String]
     let explanation: String
+    /// Raised when the task changes enough that a solution to the earlier version may
+    /// fail. Absent means 1; see `currentRevision`.
+    let revision: Int?
 }
 
 struct Course: Codable, Identifiable, Hashable, Sendable {
@@ -25,6 +28,10 @@ struct Course: Codable, Identifiable, Hashable, Sendable {
     let title: String
     let summary: String
     let kind: String
+    /// Beginner, Intermediate or Advanced. Interview practice has a level per task instead.
+    let level: String?
+    /// Ids of the courses whose content this one assumes. Empty: no programming experience needed.
+    let prerequisites: [String]?
     let lessons: [Lesson]
 }
 
@@ -49,12 +56,15 @@ final class CourseLibrary {
 
     private(set) var courses: [Course] = []
     private(set) var completed: Set<String>
+    /// The revision each passed lesson was passed at, where one was recorded.
+    private(set) var passedRevisions: [String: Int]
     private(set) var lastLessonID: String?
 
     private let defaults = UserDefaults.standard
 
     init() {
         completed = Set(defaults.stringArray(forKey: "pythilo.completedLessons") ?? [])
+        passedRevisions = LessonCompletions(defaults: defaults).revisions
         lastLessonID = defaults.string(forKey: "pythilo.lastLesson")
         reload()
     }
@@ -76,8 +86,15 @@ final class CourseLibrary {
     }
 
     func markCompleted(_ lesson: Lesson) {
-        completed.insert(lesson.id)
-        defaults.set(Array(completed), forKey: "pythilo.completedLessons")
+        let completions = LessonCompletions(defaults: defaults)
+        completions.record(lesson)
+        completed = completions.lessons
+        passedRevisions = completions.revisions
+    }
+
+    /// Passed, but at an earlier revision of the lesson's task. It still counts as done.
+    func passedEarlierVersion(_ lesson: Lesson) -> Bool {
+        completed.contains(lesson.id) && (passedRevisions[lesson.id] ?? 1) < lesson.currentRevision
     }
 
     func markOpened(_ lesson: Lesson) {
@@ -95,10 +112,8 @@ final class CourseLibrary {
 
     /// Your own edits to a lesson's code, kept apart from the course, so a course
     /// update never overwrites them.
+    /// `LessonDraftStore` keeps it with the revision it was written for.
     static func draftURL(_ lesson: Lesson) -> URL {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "LessonDrafts/\(lesson.id)")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appending(path: "solution.py")
+        LessonDraftStore.standard.draftURL(lesson.id)
     }
 }

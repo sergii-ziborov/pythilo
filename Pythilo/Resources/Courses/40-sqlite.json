@@ -3,6 +3,10 @@
   "title": "SQLite: from file to app",
   "summary": "One database file from Python: constraints, safe queries, joins, keys, foreign keys and transactions, then an inventory app.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "sqlite-project-file",

@@ -130,14 +130,19 @@ if (!existsSync(coursesDirectory)) throw new Error(`Course files not found in ${
 const courses = readdirSync(coursesDirectory).filter(file => /^\d+-.+\.json$/.test(file)).sort((a, b) => parseInt(a) - parseInt(b)).map(file => {
   const course = JSON.parse(readFileSync(join(coursesDirectory, file), 'utf8'));
   for (const field of ['id', 'title', 'summary', 'kind']) if (typeof course[field] !== 'string') throw new Error(`${file}: missing ${field}.`);
-  return { id: course.id, title: course.title, summary: course.summary, kind: course.kind, order: parseInt(file), lessons: course.lessons.map(lesson => {
+  // Who the course is for: its level, and the courses whose content it assumes.
+  if ('prerequisites' in course && !(Array.isArray(course.prerequisites) && course.prerequisites.every(id => typeof id === 'string'))) throw new Error(`${file}: prerequisites must be a list of course ids.`);
+  return { id: course.id, title: course.title, summary: course.summary, kind: course.kind, ...(course.level ? { level: course.level } : {}), prerequisites: course.prerequisites ?? [], order: parseInt(file), lessons: course.lessons.map(lesson => {
     for (const field of ['id', 'title', 'body', 'task', 'starter', 'solution']) if (typeof lesson[field] !== 'string') throw new Error(`${file}/${lesson.id}: missing ${field}.`);
+    if ('revision' in lesson && !(Number.isInteger(lesson.revision) && lesson.revision >= 1)) throw new Error(`${file}/${lesson.id}: revision must be a whole number from 1.`);
     const source = [lesson.starter, lesson.solution, ...lesson.checks.map(check => check.code)].join('\n');
     const used = imports(source);
     // Pyodide imports threading but cannot start a thread, so those lessons run only in the app.
     const threads = /\b(threading|concurrent\.futures|to_thread|ThreadPoolExecutor)\b/.test(source) ? ['threads'] : [];
     return {
       id: lesson.id, title: lesson.title, ...(lesson.level ? { level: lesson.level } : {}), ...(lesson.minutes ? { minutes: lesson.minutes } : {}),
+      // The revision of the task: the lesson page keeps code written for an earlier one aside.
+      ...(lesson.revision > 1 ? { revision: lesson.revision } : {}),
       sections: sections(lesson.body, lesson.title), task: lesson.task, starter: lesson.starter, solution: lesson.solution,
       checks: lesson.checks.map(check => ({ name: check.name, code: check.code })), hints: lesson.hints ?? [], explanation: lesson.explanation ?? '',
       imports: used, packages: used.filter(name => hosted.some(item => lock.packages[item].imports.includes(name))), missing: [...used.filter(name => !importable.has(name)), ...threads],
@@ -159,6 +164,8 @@ writeFileSync(join(content, 'labs.json'), JSON.stringify({
     answer: readFileSync(join(labRoot, 'labcode', `${lab.id}.practice.answer.py`), 'utf8'),
   })),
   sources: Object.fromEntries(['labs_engine.py', 'labs_extended.py', 'labs_intelligence.py', 'labs_senior.py', 'labs_projects.py'].map(file => [file, readFileSync(join(labRoot, file), 'utf8')])),
+  // Every lesson and Lab link with its contract, the same file the app reads.
+  lessonLinks: (({ header, links }) => ({ header, links }))(JSON.parse(readFileSync(join(labRoot, 'labcode', 'lesson-links.json'), 'utf8'))),
 }) + '\n');
 
 // What each Lab's algorithm is, how it works and where it is used: the same guides the app shows.

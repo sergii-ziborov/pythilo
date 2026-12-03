@@ -3,6 +3,10 @@
   "title": "AI systems: retrieval, execution and evaluation projects",
   "summary": "Twelve runnable AI systems lessons: retrieval reranking, strict schemas, decoding, memory budgets and six projects combining authorized search, index updates, response verification, tool plans, scheduling and release evidence.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ai-production"
+  ],
   "lessons": [
     {
       "id": "systems-mmr",

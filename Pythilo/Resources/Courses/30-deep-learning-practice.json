@@ -3,6 +3,10 @@
   "title": "Deep learning: training correctness",
   "summary": "Eight real PyTorch CPU exercises: uneven microbatches, padded losses, frozen normalization, inference state, checkpoint ownership, shifted targets, weighted gradient reduction and LoRA merging. Tensor code runs in the app; no GPU or cluster is claimed.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ml"
+  ],
   "lessons": [
     {
       "id": "dl-accumulation",

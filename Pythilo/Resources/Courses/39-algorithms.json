@@ -3,6 +3,10 @@
  "title": "Algorithms and data structures",
  "summary": "Searching, sorting, stacks, trees, heaps, graphs, dynamic programming and backtracking, one idea per lesson, each with a Lab that traces it step by step.",
  "kind": "path",
+ "level": "Intermediate",
+ "prerequisites": [
+  "foundations"
+ ],
  "lessons": [
   {
    "id": "binary-search",

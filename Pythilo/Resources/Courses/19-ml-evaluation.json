@@ -3,6 +3,10 @@
   "title": "ML: evaluation and optimization",
   "summary": "Twelve experiments in honest preprocessing, metrics, validation, optimization and unsupervised learning.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "ml-practice"
+  ],
   "lessons": [
     {
       "id": "practice-standardize",

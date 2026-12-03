@@ -3,6 +3,10 @@
   "title": "Files, formats and binary data",
   "summary": "Eight practical standard-library lessons: TOML, XML, ZIP, gzip, binary records, JSON Lines, Base64 and HMAC. Every example uses local or in-memory data.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "format-toml",

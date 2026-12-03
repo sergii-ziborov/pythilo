@@ -423,6 +423,42 @@ final class RuntimeGateTests: XCTestCase {
         XCTAssertTrue(outputText().contains("1 failed, 1 passed"), outputText())
     }
 
+    /// A lesson kept as a project gives, under pytest, the verdict Check gives:
+    /// its output reaches _stdout, each run starts solution.py afresh even in
+    /// the same interpreter, and a solution that fails to load is an error.
+    func testALessonKeptAsAProjectGetsCheckVerdictsFromPytest() async throws {
+        CourseLibrary.shared.reload()
+        let lesson = try XCTUnwrap(CourseLibrary.shared.courses.first { $0.id == "foundations" }?.lessons.first { $0.id == "values-and-names" })
+        let checker = try XCTUnwrap(LessonExport.bundledChecker)
+        for (path, text) in LessonExport.files(lesson: lesson, code: lesson.solution, checker: checker) { _ = try write(path, text) }
+
+        var outcome = try await shell("pytest -q")
+        XCTAssertEqual(outcome.code, 0, outputText())
+        XCTAssertTrue(outputText().contains("5 passed"), outputText())
+
+        _ = try write("solution.py", lesson.solution.replacingOccurrences(of: "print(describe(42))", with: "describe(42)"))
+        outcome = try await shell("pytest -q")
+        XCTAssertEqual(outcome.code, 1, outputText())
+        XCTAssertTrue(outputText().contains("1 failed, 4 passed"), outputText())
+        XCTAssertTrue(outputText().contains("Expected the output to include 'int: 42', but nothing was printed."), outputText())
+
+        _ = try write("solution.py", lesson.solution + "\nraise RuntimeError('boom at load')\n")
+        outcome = try await shell("pytest -q")
+        XCTAssertTrue(outputText().contains("5 errors"), outputText())
+        XCTAssertTrue(outputText().contains("boom at load"), outputText())
+    }
+
+    /// A lesson whose course needs NumPy keeps its checks working as a project.
+    func testANumPyLessonKeptAsAProjectPassesUnderPytest() async throws {
+        CourseLibrary.shared.reload()
+        let lesson = try XCTUnwrap(CourseLibrary.shared.courses.first { $0.id == "data" }?.lessons.first { $0.id == "numpy-arrays" })
+        let checker = try XCTUnwrap(LessonExport.bundledChecker)
+        for (path, text) in LessonExport.files(lesson: lesson, code: lesson.solution, checker: checker) { _ = try write(path, text) }
+        let outcome = try await shell("pytest -q")
+        XCTAssertEqual(outcome.code, 0, outputText())
+        XCTAssertTrue(outputText().contains("\(lesson.checks.count) passed"), outputText())
+    }
+
     func testAnalysisRunsDuringALongRun() async throws {
         var problems: [PythonProblem]?
         session.onProblems = { _, _, found in problems = found }

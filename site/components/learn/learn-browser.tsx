@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CourseItem, LessonItem, TrackItem } from "@/lib/learn-catalog";
 import type { LearnIconName } from "@/lib/learn-icons";
-import { nextLesson } from "@/lib/learn-tracks";
+import { learnEntrances, nextLesson } from "@/lib/learn-tracks";
+import { Assumes, whereItRuns } from "./course-facts";
 import { accentStyle, LearnIcon } from "./icon";
 import { flushLearnView, setLearnView, useLearnView } from "./learn-view";
 import { Highlight, LessonLinks, passedCount, ProgressBar, type Progress } from "./lesson-links";
@@ -112,6 +113,9 @@ function Chip({ label, icon, color, count, unit, pressed, onPress }: { label: st
 /** "Start here" for a new visitor; "Continue" with the next lesson not yet passed once there is progress. */
 function LearnStart({ tracks, progress }: { tracks: TrackItem[]; progress: Progress }) {
   const next = useMemo(() => nextLesson(tracks.flatMap(item => item.courses).map(course => ({ id: course.id, lessons: course.lessons.map(lesson => lesson.id) })), progress ?? {}), [tracks, progress]);
+  const choices = useMemo(() => learnEntrances.flatMap(entrance => tracks.flatMap(item => item.courses.filter(course => course.id === entrance.course).map(course => ({ entrance, course, track: item })))), [tracks]);
+  // Before anything is passed there is no single right first lesson: offer both ways in.
+  if (next && !next.started && choices.length) return <LearnEntrances choices={choices} />;
   const track = next ? tracks.find(item => item.courses.some(course => course.id === next.course)) : undefined;
   const course = next ? track?.courses.find(item => item.id === next.course) : undefined;
   if (!next || !track || !course) return <aside className="learn-start" aria-label="Progress">
@@ -136,6 +140,29 @@ function LearnStart({ tracks, progress }: { tracks: TrackItem[]; progress: Progr
   </aside>;
 }
 
+type EntranceChoice = { entrance: (typeof learnEntrances)[number]; course: CourseItem; track: TrackItem };
+
+/** The two ways in, each with its course's level, length, what it assumes and where it runs. */
+function LearnEntrances({ choices }: { choices: EntranceChoice[] }) {
+  return <aside className="learn-start learn-entrances" aria-labelledby="learn-entrances-title">
+    <p className="learn-start-label" id="learn-entrances-title">Where to start</p>
+    {choices.map(({ entrance, course, track }) => <section key={entrance.id} className="learn-entrance" style={accentStyle(track.accent)} aria-labelledby={`entrance-${entrance.id}`}>
+      <div className="learn-start-course">
+        <span className="learn-icon"><LearnIcon name={course.icon} size={22} /></span>
+        <div><h2 id={`entrance-${entrance.id}`}>{entrance.title}</h2><p><Link href={`/learn/${course.id}/`}>{course.title}</Link></p></div>
+      </div>
+      <ul className="learn-entrance-facts" role="list">
+        {[course.level, `${course.lessons.length} ${course.unit}s`, course.time, whereItRuns(course)].filter(Boolean).map(fact => <li key={fact}>{fact}</li>)}
+      </ul>
+      <p className="learn-entrance-assumes"><Assumes course={course} /></p>
+      <div className="learn-start-actions">
+        <Link className="big-button primary" href={`/learn/${course.id}/${course.lessons[0].id}/`}><LearnIcon name="play" size={18} />Start lesson 1</Link>
+        <Link className="learn-start-more" href={`/learn/${course.id}/`}>Course overview</Link>
+      </div>
+    </section>)}
+  </aside>;
+}
+
 function CourseCard({ course, hits, terms, progress, open, onToggle }: { course: CourseItem; hits: LessonItem[]; terms: string[]; progress: Progress; open: boolean; onToggle: (open: boolean) => void }) {
   const total = course.lessons.length, done = passedCount(progress, course.id, course.lessons), units = `${course.unit}s`, complete = done >= total;
   return <li className={`learn-card${complete ? " complete" : ""}`} id={`course-${course.id}`}>
@@ -144,6 +171,7 @@ function CourseCard({ course, hits, terms, progress, open, onToggle }: { course:
       <div className="learn-card-text">
         <h3><Link href={`/learn/${course.id}/`}><Highlight text={course.title} terms={terms} /></Link></h3>
         <p>{course.summary}</p>
+        <p className="learn-card-assumes"><Assumes course={course} /></p>
       </div>
       <div className="learn-card-facts">
         <p className="learn-card-meta">

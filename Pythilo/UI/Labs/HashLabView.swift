@@ -20,6 +20,7 @@ struct HashLabView: View {
     @AppStorage("pythilo.lab.hash.workload") private var workload = "words"
     @State private var result: HashLabResult?
     @State private var scale: LabScaleResult?
+    @State private var runs = LabRunSources()
     @State private var bridge = EditorKeyboardBridge()
     private let session = RunSession.shared
 
@@ -38,8 +39,16 @@ struct HashLabView: View {
                     LabScaleButton(action: runScale)
                     if session.isBusy { LabActionButton(title: "Stop", action: session.stop) }
                 }
-                if let result, result.workload == workload { resultView(result) }
-                if let scale, scale.variant == workload { LabScaleCard(result: scale) }
+                if let result, result.workload == workload {
+                    if runs.isStale(.trace, current: source) {
+                        LabStaleNote(text: "You changed the code. These buckets are from the earlier version. Run it again to update them.")
+                    }
+                    resultView(result)
+                }
+                if let scale, scale.variant == workload {
+                    if runs.isStale(.scale, current: source) { LabStaleNote(text: "You changed the code. These timings are from the earlier version. Run How it scales again to update them.") }
+                    LabScaleCard(result: scale)
+                }
                 Text("Comparisons are counted by the keys themselves, so the count is right whatever your table does inside.")
                     .font(.system(size: 13))
                     .foregroundStyle(AppTheme.secondary)
@@ -56,8 +65,10 @@ struct HashLabView: View {
             session.onCustom = { kind, data in
                 if kind == "lab_hash", let value = try? JSONDecoder().decode(HashLabResult.self, from: data) {
                     result = value
+                    runs.arrived(.trace)
                 } else if kind == "lab_scale", let value = try? JSONDecoder().decode(LabScaleResult.self, from: data) {
                     scale = value
+                    runs.arrived(.scale)
                 }
             }
         }
@@ -74,13 +85,13 @@ struct HashLabView: View {
     private func runScale() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_hash_scale", "source": source, "workload": workload], label: "scale")
+        runs.sent(.scale, source, job: session.submit(["kind": "lab_hash_scale", "source": source, "workload": workload], label: "scale"))
     }
 
     private func run() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_hash", "source": source, "workload": workload, "count": 400], label: "hash")
+        runs.sent(.trace, source, job: session.submit(["kind": "lab_hash", "source": source, "workload": workload, "count": 400], label: "hash"))
     }
 
     @ViewBuilder

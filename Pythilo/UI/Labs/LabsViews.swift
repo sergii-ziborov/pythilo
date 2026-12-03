@@ -442,16 +442,18 @@ extension LabTopic {
 }
 
 struct LabDestination: View {
+    /// A Lab's id, or a LabHandoff route that also carries a lesson's code.
     let id: String
     var body: some View {
-        if let lab = LabCatalog.lab(id), let topic = LabCatalog.topic(for: lab) {
+        let route = LabHandoff.parse(id)
+        if let lab = LabCatalog.lab(route.lab), let topic = LabCatalog.topic(for: lab) {
             DownloadGate(packID: "labs-\(topic.id)") {
-                switch id {
+                switch lab.id {
                 case "graph": GraphLabView()
                 case "hash": HashLabView()
                 case "dp": DPLabView()
                 case "sorting": SortingBenchView()
-                default: TraceLabView(lab: lab)
+                default: TraceLabView(lab: lab, handoff: route.handoff)
                 }
             }
             .navigationTitle(lab.title)
@@ -476,9 +478,10 @@ struct SortingBenchView: View {
     @State private var trace: LabTrace?
     @State private var step = 0.0
     @State private var scale: LabScaleResult?
-    @State private var traceIsStale = false
+    @State private var runs = LabRunSources()
     @State private var bridge = EditorKeyboardBridge()
     private let session = RunSession.shared
+    private var traceIsStale: Bool { runs.isStale(.trace, current: source) }
 
     var body: some View {
         ScrollView {
@@ -509,7 +512,13 @@ struct SortingBenchView: View {
                 }
 
                 if let trace { traceView(trace) }
-                if let scale { LabScaleCard(result: scale) }
+                if let scale {
+                    let stale = runs.isStale(.scale, current: source)
+                    if stale {
+                        LabStaleNote(text: "You changed the code. These timings are from the earlier version. Run How it scales again to update them.")
+                    }
+                    LabScaleCard(result: scale).opacity(stale ? 0.55 : 1)
+                }
 
                 Text("Trace records every read and write your sort makes to the list. How it scales times it on longer and longer lists.")
                     .font(.system(size: 13))
@@ -534,15 +543,15 @@ struct SortingBenchView: View {
         #endif
         .navigationTitle("Sorting Bench")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: source) { traceIsStale = trace != nil }
         .onAppear {
             session.onCustom = { kind, data in
                 if kind == "lab_trace", let value = try? JSONDecoder().decode(LabTrace.self, from: data) {
                     trace = value
+                    runs.arrived(.trace)
                     step = 0
-                    traceIsStale = false
                 } else if kind == "lab_scale", let value = try? JSONDecoder().decode(LabScaleResult.self, from: data) {
                     scale = value
+                    runs.arrived(.scale)
                 }
             }
         }
@@ -555,13 +564,13 @@ struct SortingBenchView: View {
     private func runTrace() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_trace", "source": source], label: "trace")
+        runs.sent(.trace, source, job: session.submit(["kind": "lab_trace", "source": source], label: "trace"))
     }
 
     private func runMeasure() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_measure", "source": source], label: "scale")
+        runs.sent(.scale, source, job: session.submit(["kind": "lab_measure", "source": source], label: "scale"))
     }
 
     private func traceView(_ trace: LabTrace) -> some View {
@@ -590,8 +599,7 @@ struct SortingBenchView: View {
             .font(.system(size: 12.5, design: .monospaced))
             .foregroundStyle(AppTheme.secondary)
             if traceIsStale {
-                Text("You changed the code. This trace is from the earlier version. Trace again.")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppTheme.amber)
+                LabStaleNote(text: "You changed the code. This trace is from the earlier version. Trace again to update it.")
             } else if !trace.correct {
                 Text("The list did not end up sorted.").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppTheme.coralInk)
             }

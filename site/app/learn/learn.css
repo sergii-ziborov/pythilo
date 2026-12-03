@@ -64,6 +64,16 @@
 .check-card ul { margin: 2px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .check-card li { display: flex; flex-direction: column; }
 .check-message { white-space: pre-wrap; font-family: var(--mono); font-size: 13px; color: var(--body); }
+/* Results for code changed since, a lesson whose task changed, and the code kept from before. */
+.check-card.stale { opacity: .6; }
+.check-stale { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); font-size: 14px; line-height: 20px; color: var(--body); }
+.lesson-notice { padding: 10px 12px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); display: flex; flex-direction: column; gap: 4px; }
+.lesson-task .lesson-notice p { font-size: 14.5px; line-height: 21px; }
+.lesson-earlier { display: flex; flex-direction: column; gap: 12px; }
+.lesson-earlier figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.lesson-earlier figcaption { font-size: 13.5px; font-weight: 650; color: var(--body); }
+.lesson-earlier .code-block { max-height: 220px; overflow: auto; font-size: 13px; line-height: 20px; }
+.lesson-earlier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lesson-output { display: flex; flex-direction: column; gap: 6px; }
 .lesson-output .transcript { max-height: 220px; }
 .lesson-bar { min-height: 72px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--divider); background: var(--rail); }
@@ -296,3 +306,16 @@
   .learn-pager a.next { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .learn-bar > span, .learn-lessons > summary svg { transition: none; } }
+/* "Try my code in the Lab" beside a lesson's Lab link, and what the adapter does. */
+.lesson-reading > p > .try-in-lab { margin-top: 8px; }
+.try-in-lab-note { display: block; margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+/* Where to start: the two ways in, shown until a first lesson is passed. */
+.learn-entrances { gap: 14px; }
+.learn-entrance { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.learn-entrance:first-of-type { padding-top: 0; border-top: 0; }
+.learn-entrance h2 { font-size: 18px; line-height: 24px; }
+.learn-entrance-facts { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.learn-entrance-assumes { margin: 0; font-size: 14px; line-height: 20px; color: var(--soft); }
+/* What a course assumes, on its card and its page. */
+.learn-card-text .learn-card-assumes { font-size: 13.5px; line-height: 20px; }
+.learn-course-assumes { margin: 10px 0 0; max-width: 760px; font-size: 15px; line-height: 22px; color: var(--soft); }

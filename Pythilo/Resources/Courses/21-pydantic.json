@@ -3,6 +3,10 @@
   "title": "Pydantic: validate real data",
   "summary": "Twenty practical lessons using Pydantic 2: models, constraints, validators, nested data, unions, serialization and JSON Schema. Every example runs independently.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "deeper"
+  ],
   "lessons": [
     {
       "id": "pd-models",

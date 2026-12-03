@@ -17,6 +17,20 @@ should fit a phone. The starter must compile and fail at least one check; the
 solution must pass every check. Checks should exercise boundaries and mutations,
 and should not depend on a clock, network or global randomness.
 
+Each course also says who it is for, before anyone starts it. `level` is `Beginner`,
+`Intermediate` or `Advanced` (interview practice has a level per task instead), and
+`prerequisites` lists the ids of the path courses whose content it assumes; only a
+Beginner course may list none. The app and the site show both on the course and in
+the Learn entrances, with where it runs: on the site from the packages its lessons
+import (App required), in the app from its download's dependencies. The senior paths
+page counts the `Advanced` courses. Generators that write a course file
+(`build/courses/make_*.py`, `scripts/generate-*-content.py`) must write both fields.
+
+Learn has two ways in before a first lesson: `first-steps` (`41-first-steps.json`) for
+people new to programming, and `foundations` for people who already program. The
+mapping is `LearnEntrance` in `Pythilo/UI/Learn/LearnViews.swift` and `learnEntrances`
+in `site/lib/learn-tracks.ts`; the site test compares them.
+
 When adding a course, extend `EXPECTED_COURSES` in `scripts/verify-lessons.py` and
 the ordered catalog assertion in `site/tests/python-runtime.test.mjs`. Place it in a
 track in both `LearnTrack.courses` (`Pythilo/UI/Learn/LearnViews.swift`) and
@@ -85,6 +99,29 @@ The native catalog assertion is deliberately exact: update the expected total in
 `testTheCatalogHasSectionsAndManyLabs`, `testEveryAnswerTracesAndPassesItsChecks`,
 `testEveryStarterFailsWithAReadableMessage` and
 `FeatureGateTests/testEveryDownloadedLessonSolutionPassesOnTheDevice`.
+
+## Lessons and Labs
+
+`labcode/lesson-links.json` describes every pair that a Lab's `lessons` list (or
+`classicLessons` in `LabCatalog.swift`) names, under the stable id `<lesson>@<lab>`.
+The app and the site both read it. Its `contract` is one of:
+
+- `same`: the lesson's solution is valid Lab code for `variant`, unchanged.
+- `adapter`: the two ask for different functions. `lessonSide` and `labSide` give
+  each side's call, inputs, result, errors, data and how it runs, and `adapter`
+  holds the Python lines added after the learner's code so the Lab can call it.
+  Every conversion happens in those lines, in the open; none changes what an edge
+  or a value means.
+- `related`: the Lab traces the lesson's idea but asks for different code, so no
+  code moves.
+
+"Try my code in the Lab" makes Lab code from the lesson's current code: the
+`header` lines, the code as written, then the adapter. Lesson drafts and Lab drafts
+stay apart, and lesson code never replaces Lab code the learner changed without
+asking. Prefer an adapter to changing a published lesson or Lab contract; a lesson
+whose contract does change needs `"revision"`. Add a link whenever a `lessons` list
+gains an entry, then run `python3 scripts/verify-lab-links.py`: it keeps the file
+and the lists in step and runs every lesson solution in its Lab on the engine.
 
 ## Downloadable content and complete model projects
 

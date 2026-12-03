@@ -22,7 +22,7 @@ export default async function LabPage({params}:Params){
   if(!lab)notFound();
   const project = ({torchbertfull:'full',torchbertlora:'lora',torchbertdomain:'domain',torchbertcompare:'compare',torchbertresume:'resume',torchbertmerge:'merge'} as Record<string,string>)[lab.id];
   const guide=labGuide(lab.id);
-  const lessons=courses.flatMap(course=>course.lessons.filter(lesson=>lab.lessons?.includes(lesson.id)).map(lesson=>({href:`/learn/${course.id}/${lesson.id}/`,title:lesson.title})));
+  const lessons=courses.flatMap(course=>course.lessons.filter(lesson=>lab.lessons?.includes(lesson.id)).map(lesson=>({id:lesson.id,href:`/learn/${course.id}/${lesson.id}/`,title:lesson.title})));
   return <><SiteHeader current="labs"/>{lab.runtime==='pytorch' ? <main className="lab-workspace lab-native">
     <nav className="lab-breadcrumb" aria-label="Breadcrumb"><Link href="/labs/">← All Labs</Link><span>PYTORCH · APP REQUIRED</span></nav>
     <header className="lab-title"><p className="eyebrow">REAL PYTORCH · CPU TRAINING AND AUTOGRAD</p><h1>{lab.title}</h1><p>{lab.summary}</p></header>

@@ -3,6 +3,10 @@
   "title": "ML: data contracts and deployment decisions",
   "summary": "Twelve practical contracts for point-in-time data, a boosted model, drift, conformal intervals, importance, threshold costs, cohort metrics, artifact identity and bounded serving. Small local experiments make operational assumptions explicit.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ml-evaluation"
+  ],
   "lessons": [
     {
       "id": "ml-feature-contract",

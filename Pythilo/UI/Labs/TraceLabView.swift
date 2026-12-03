@@ -4,6 +4,8 @@ import SwiftUI
 /// then see how it scales.
 struct TraceLabView: View {
     let lab: LabInfo
+    /// The learner's lesson code, when the Lab was opened with "Try my code in the Lab".
+    var handoff: LabHandoff?
 
     @State private var variantID = ""
     @State private var source = ""
@@ -11,20 +13,34 @@ struct TraceLabView: View {
     @State private var step = 0.0
     @State private var playing = false
     @State private var scale: LabScaleResult?
-    @State private var traceIsStale = false
+    @State private var runs = LabRunSources()
     @State private var showingAnswer = false
     @State private var confirmingReset = false
+    @State private var arrival: LabArrival?
+    @State private var showingContract = false
     @State private var bridge = EditorKeyboardBridge()
+    @Environment(\.dismiss) private var dismiss
     private let session = RunSession.shared
 
     private var variant: LabVariant { lab.variants.first { $0.id == variantID } ?? lab.variants[0] }
     private var storageKey: String { "pythilo.lab.\(lab.id).\(variant.id)" }
+    /// The Lab code last made from a lesson's code for this variant. Code still equal to it
+    /// came from the lesson, so the next lesson code may replace it without asking.
+    private var receivedKey: String { "\(storageKey).fromLesson" }
+    private var traceIsStale: Bool { runs.isStale(.trace, current: source) }
+    private var scaleIsStale: Bool { runs.isStale(.scale, current: source) }
+    /// The arrival card belongs to the variant the lesson's code was meant for.
+    private var shownArrival: LabArrival? { arrival.flatMap { $0.link.variant == variant.id ? $0 : nil } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if let shownArrival {
+                    LabArrivalCard(arrival: shownArrival, showContract: { showingContract = true }, back: { dismiss() })
+                }
                 ForEach(CourseLibrary.shared.courses) { course in
-                    ForEach(course.lessons.filter { (lab.lessons ?? []).contains($0.id) }) { lesson in
+                    // The lesson the code came from is one tap back, on the card above.
+                    ForEach(course.lessons.filter { (lab.lessons ?? []).contains($0.id) && $0.id != arrival?.link.lesson }) { lesson in
                         NavigationLink(value: LessonRoute(course: course, lesson: lesson)) {
                             Label("Read lesson: \(lesson.title)", systemImage: "book")
                                 .font(.system(size: 14, weight: .semibold))
@@ -58,7 +74,12 @@ struct TraceLabView: View {
                     if session.isBusy { LabActionButton(title: "Stop", action: session.stop) }
                 }
                 if let result, result.variant == variant.id { traceView(result) }
-                if let scale, scale.variant == variant.id { LabScaleCard(result: scale) }
+                if let scale, scale.variant == variant.id {
+                    if scaleIsStale {
+                        LabStaleNote(text: "You changed the code. These timings are from the earlier version. Run How it scales again to update them.")
+                    }
+                    LabScaleCard(result: scale).opacity(scaleIsStale ? 0.55 : 1)
+                }
                 Text(variant.scales
                      ? "Trace runs your code once, line by line, and draws what changed after each line. How it scales times it on bigger and bigger inputs."
                      : "Trace runs your code and draws every step of the learning loop around it.")
@@ -75,24 +96,27 @@ struct TraceLabView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if variantID.isEmpty {
-                variantID = UserDefaults.standard.string(forKey: "pythilo.lab.\(lab.id).variant") ?? lab.variants[0].id
+                let sent = handoff?.link.variant.flatMap { id in lab.variants.contains { $0.id == id } ? id : nil }
+                variantID = sent ?? UserDefaults.standard.string(forKey: "pythilo.lab.\(lab.id).variant") ?? lab.variants[0].id
                 #if DEBUG
                 if let chosen = UserDefaults.standard.string(forKey: "labVariant"), lab.variants.contains(where: { $0.id == chosen }) { variantID = chosen }
                 #endif
                 loadSource()
+                if let handoff, let sent, variantID == sent { receive(handoff) }
             }
             session.onCustom = { kind, data in
                 if kind == "lab_frames", let value = try? JSONDecoder().decode(LabFrames.self, from: data) {
                     result = value
+                    runs.arrived(.trace)
                     step = 0
                     playing = false
-                    traceIsStale = false
                     #if DEBUG
                     let fraction = UserDefaults.standard.double(forKey: "labStep")
                     if fraction > 0 { step = Double(Int(Double(max(0, value.frames.count - 1)) * min(1, fraction))) }
                     #endif
                 } else if kind == "lab_scale", let value = try? JSONDecoder().decode(LabScaleResult.self, from: data) {
                     scale = value
+                    runs.arrived(.scale)
                 }
             }
         }
@@ -104,7 +128,6 @@ struct TraceLabView: View {
         }
         .onChange(of: source) {
             UserDefaults.standard.set(source, forKey: storageKey)
-            traceIsStale = result != nil
         }
         .task(id: playing) {
             while playing {
@@ -114,6 +137,12 @@ struct TraceLabView: View {
             }
         }
         .sheet(isPresented: $showingAnswer) { answerSheet }
+        .sheet(isPresented: $showingContract) {
+            if let arrival {
+                LabContractSheet(arrival: arrival, place: { settle(place: true) }, keep: { settle(place: false) },
+                                 close: { showingContract = false })
+            }
+        }
         .alert("Put the starter code back?", isPresented: $confirmingReset) {
             Button("Start over", role: .destructive) { source = LabCatalog.code(lab.id, variant.id, .starter) }
             Button("Cancel", role: .cancel) {}
@@ -143,21 +172,55 @@ struct TraceLabView: View {
         }
         #endif
         source = saved ?? LabCatalog.code(lab.id, variant.id, .starter)
-        traceIsStale = false
+    }
+
+    /// The lesson's code arrives. It goes straight in only when the contracts match and the
+    /// Lab holds no code of the learner's own; otherwise the learner reads the differences
+    /// and chooses first.
+    private func receive(_ handoff: LabHandoff) {
+        let lesson = CourseLibrary.shared.courses.lazy.flatMap(\.lessons).first { $0.id == handoff.link.lesson }
+        let title = lesson?.title ?? handoff.link.lesson
+        let code = LessonLabLinks.labCode(for: handoff.link, lessonTitle: title, code: handoff.code)
+        let replaces = LessonLabLinks.learnerChanged(saved: source, starter: LabCatalog.code(lab.id, variant.id, .starter),
+                                                     incoming: code, received: UserDefaults.standard.string(forKey: receivedKey))
+        arrival = LabArrival(link: handoff.link, lessonTitle: title, code: code, replaces: replaces, state: .waiting)
+        if replaces || handoff.link.contract == .adapter {
+            // After the push has settled, so the sheet is not lost in the transition.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                if self.arrival?.state == .waiting { showingContract = true }
+            }
+        } else {
+            settle(place: true)
+        }
+    }
+
+    private func settle(place: Bool) {
+        guard var arrival else { return }
+        if place {
+            source = arrival.code
+            UserDefaults.standard.set(arrival.code, forKey: receivedKey)
+            UserDefaults.standard.set(variant.id, forKey: "pythilo.lab.\(lab.id).variant")
+        }
+        arrival.state = place ? .placed : .kept
+        self.arrival = arrival
+        showingContract = false
     }
 
     private func runTrace() {
         bridge.dismissKeyboard()
         session.clearOutput()
         playing = false
-        session.submit(["kind": "lab_run", "lab": lab.id, "variant": variant.id, "source": source], label: "trace")
+        let job = session.submit(["kind": "lab_run", "lab": lab.id, "variant": variant.id, "source": source], label: "trace")
+        runs.sent(.trace, source, job: job)
     }
 
     private func runScale() {
         bridge.dismissKeyboard()
         session.clearOutput()
         playing = false
-        session.submit(["kind": "lab_scale", "lab": lab.id, "variant": variant.id, "source": source], label: "scale")
+        let job = session.submit(["kind": "lab_scale", "lab": lab.id, "variant": variant.id, "source": source], label: "scale")
+        runs.sent(.scale, source, job: job)
     }
 
     // MARK: The trace
@@ -185,14 +248,14 @@ struct TraceLabView: View {
                 player(count: result.frames.count, index: index)
             }
             if traceIsStale {
-                Text("You changed the code. This trace is from the earlier version. Trace again.")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppTheme.amber)
+                LabStaleNote(text: "You changed the code. This trace and its checks are from the earlier version. Trace again to update them.")
             }
             if result.truncated {
                 Text("Showing the first \(result.frames.count) steps; the run went on after that.")
                     .font(.system(size: 12.5)).foregroundStyle(AppTheme.muted)
             }
             checksView(result)
+                .opacity(traceIsStale ? 0.55 : 1)
         }
         .padding(12)
         .panelCard()

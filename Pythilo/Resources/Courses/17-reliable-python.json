@@ -3,6 +3,11 @@
   "title": "Reliable Python",
   "summary": "Idempotency, expiry, batching, safe logs, stable identifiers, schema upgrades and database transactions.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "deeper",
+    "sqlite"
+  ],
   "lessons": [
     {
       "id": "backoff-plan",

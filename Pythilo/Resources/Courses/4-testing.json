@@ -3,6 +3,10 @@
   "title": "Testing in Python",
   "summary": "Clear assertions, pytest discovery, fixtures and parametrize, then mocks, fakes, controlled time, property-style tests and doctest.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "arrange-act-assert",

@@ -92,8 +92,12 @@ Python extensions remain signed inside the app; their Python APIs download separ
 
 ### Learn
 
-- **478 lessons in 38 courses**, in Python, web and data, machine learning, AI and
-  algorithms tracks, with search across every lesson. They include 138 advanced lessons (34 integration projects): Python foundations and Python deeper (30 each), clean
+- **498 lessons in 40 courses**, in Python, web and data, machine learning, AI and
+  algorithms tracks, with search across every lesson. Learn starts with two ways in:
+  *I'm new to programming* opens First steps in programming (8 short lessons: run,
+  predict, change a value, add a line, functions and `return`, read an error, write a
+  program), and *I already program* opens Python foundations. Each course shows its
+  level, what it assumes and where it runs. They include 138 advanced lessons (34 integration projects): Python foundations and Python deeper (30 each), clean
   code, testing, the tools around Python, architecture, concurrency and async, the web,
   data, the mathematics of neural networks, machine learning with PyTorch (30), language
   models from the inside, working with AI tools, and four practical courses on
@@ -111,6 +115,16 @@ Python extensions remain signed inside the app; their Python APIs download separ
 - Every exercise is checked by running your code on the device. When a check fails it
   says what happened: `describe(3) returned None, expected 'int: 3'. Is a return missing?`
   When every check passes, the next lesson is pinned at the bottom of the results.
+  Results are tied to the code they ran on: edit the code and they are marked as
+  results for the earlier version until you check again.
+- **Debug in a project** or **Keep as a project** turns a lesson into a project whose
+  `pytest` gives the verdict Check gives: it carries the lesson checker itself, runs
+  `solution.py` once per test run with its output in `_stdout`, and runs each check in
+  its namespace, in order. Breakpoints and tracebacks point into `solution.py`.
+- A lesson whose task changes keeps your earlier code apart from the new version, and a
+  pass of the earlier version still counts. **Try my code in the Lab** opens your lesson
+  code in the Lab that traces it; where the two ask for different functions (topological
+  order, Bellman-Ford), the differences and a commented adapter are shown before it runs.
 - Reading and coding take turns on the whole screen on a phone, and sit side by side on
   an iPad.
 

@@ -3,6 +3,9 @@
   "title": "Interview practice",
   "summary": "100 timed coding problems: 35 easy, 45 medium and 20 hard, with hints, worked solutions and edge-case checks.",
   "kind": "interview",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "iv-rotate-list",

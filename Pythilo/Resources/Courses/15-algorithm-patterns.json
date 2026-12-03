@@ -3,6 +3,10 @@
   "title": "Algorithm patterns",
   "summary": "Prefix tables, monotonic stacks, binary-search boundaries, dependency order and memory-efficient dynamic programming.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "algorithms"
+  ],
   "lessons": [
     {
       "id": "prefix-range",

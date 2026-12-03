@@ -2095,6 +2095,8 @@ def main():
         "title": "SQLite: from file to app",
         "summary": "One database file from Python: constraints, safe queries, joins, keys, foreign keys and transactions, then an inventory app.",
         "kind": "path",
+        "level": "Intermediate",
+        "prerequisites": ["foundations"],
         "lessons": LESSONS,
     }
     OUT.write_text(json.dumps(course, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

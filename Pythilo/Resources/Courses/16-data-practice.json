@@ -3,6 +3,11 @@
   "title": "Data in practice",
   "summary": "Clean real CSV, validate JSON, parameterize SQLite, handle exact prices and process data streams.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations",
+    "sqlite"
+  ],
   "lessons": [
     {
       "id": "decimal-invoice",

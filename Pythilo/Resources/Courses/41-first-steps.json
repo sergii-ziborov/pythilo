@@ -1,0 +1,270 @@
+{
+  "id": "first-steps",
+  "title": "First steps in programming",
+  "summary": "Eight short lessons for people who have never programmed: run a program, predict what it prints, change and add lines, write functions that return, fix an error and write a small program.",
+  "kind": "path",
+  "level": "Beginner",
+  "prerequisites": [],
+  "lessons": [
+    {
+      "id": "run-a-program",
+      "title": "Run a program",
+      "minutes": 10,
+      "body": "# Run a program\n\nA program is a list of instructions for the computer. Python runs them one line at a time, from the top down. `print(...)` writes a value as one line of output.\n\n```python\nprint(\"Hello!\")\nprint(7 * 6)\nprint(\"7 * 6\")\n```\n\nPress Run and three lines appear: `Hello!`, `42` and `7 * 6`.\n\n- Text between quotes is a string. Python prints it exactly as written.\n- `7 * 6` has no quotes, so Python works it out first. The `*` sign means times.\n- `\"7 * 6\"` is between quotes again, so it stays text.\n\n## Reading the output\n\nEach `print` adds one line, in the order the lines ran: the first line of output comes from the first `print`. A line that starts with `#` is a comment, a note for people that Python skips. The starter ends with `answer = \"\"`, which keeps a string under the name `answer` so the checks can read it. Type between those quotes.\n",
+      "task": "Run the program and read the three lines it prints. Then type the second line of the output between the quotes on the last line, so `answer` holds exactly that text, and press Check.",
+      "starter": "print(\"Pythilo is ready.\")\nprint(19 * 23)\nprint(\"See you soon.\")\n\n# Run the program first. Then type the second\n# line of its output between the quotes below.\nanswer = \"\"\n",
+      "solution": "print(\"Pythilo is ready.\")\nprint(19 * 23)\nprint(\"See you soon.\")\n\n# Run the program first. Then type the second\n# line of its output between the quotes below.\nanswer = \"437\"\n",
+      "checks": [
+        {
+          "name": "the program prints three lines",
+          "code": "lines = _stdout.splitlines()\nassert len(lines) == 3, \"Keep the three print lines as they are.\""
+        },
+        {
+          "name": "answer is a string",
+          "code": "assert isinstance(answer, str), \"Type the answer between the quotes, like answer = \\\"10\\\".\""
+        },
+        {
+          "name": "answer is the second line of the output",
+          "code": "lines = _stdout.splitlines()\nsame = isinstance(answer, str) and len(lines) > 1 and answer.strip() == lines[1]\nassert same, \"answer is not the second line of the output yet. Run the program and read the line under Pythilo is ready.\""
+        }
+      ],
+      "hints": [
+        "Press Run and look at the output. Count down from the top: the second line comes from the second `print`.",
+        "The second `print` has no quotes around `19 * 23`, so Python prints the result of the multiplication, not the text `19 * 23`.",
+        "The second line is `437`, so the last line becomes `answer = \"437\"`."
+      ],
+      "explanation": "`print(19 * 23)` has no quotes, so Python multiplied first and printed the result, `437`. The other two lines are strings, so they came out exactly as written.\n\nThe checks did not compare `answer` with a number stored somewhere else. They ran your program, kept everything it printed and compared `answer` with the second line of that real output. Every lesson works this way: your code runs, then the checks look at what it did."
+    },
+    {
+      "id": "predict-the-output",
+      "title": "Predict, then run",
+      "minutes": 10,
+      "body": "# Predict, then run\n\nBefore you run a program, read it and decide what it will print. Then run it and compare. When the output surprises you, the line that surprised you is the one to read again.\n\n```python\ncups = 2\ncups = cups + 1\nprint(\"cups:\", cups)\n```\n\n- `cups = 2` stores the number 2 under the name `cups`. A name that holds a value is called a variable.\n- `cups = cups + 1` works out the right side first, 2 + 1, then stores the result under `cups`. The old value is gone.\n- `print(\"cups:\", cups)` prints both values on one line with a space between them: `cups: 3`.\n\n## Each line runs once\n\nA line runs when Python reaches it, with the values the names hold at that moment. A later line cannot go back and change what an earlier line already worked out.\n",
+      "task": "Do not run yet. Read the program and write what you expect the two lines of output to be, as strings: the first line in `first_line` and the second in `second_line`. Then press Run and compare. If the output differs, work out why, correct your answers and press Check.",
+      "starter": "# Your predictions, written before you run:\nfirst_line = \"\"\nsecond_line = \"\"\n\napples = 4\npears = apples + 3\napples = 10\nprint(pears)\nprint(\"apples\", apples)\n",
+      "solution": "# Your predictions, written before you run:\nfirst_line = \"7\"\nsecond_line = \"apples 10\"\n\napples = 4\npears = apples + 3\napples = 10\nprint(pears)\nprint(\"apples\", apples)\n",
+      "checks": [
+        {
+          "name": "predictions are strings",
+          "code": "assert isinstance(first_line, str) and isinstance(second_line, str), \"Write each prediction between quotes, like \\\"5\\\".\""
+        },
+        {
+          "name": "the program prints two lines",
+          "code": "assert len(_stdout.splitlines()) == 2, \"Keep the program under your predictions as it is.\""
+        },
+        {
+          "name": "first line matches the output",
+          "code": "lines = _stdout.splitlines()\nsame = isinstance(first_line, str) and len(lines) > 0 and first_line.strip() == lines[0]\nassert same, \"first_line does not match the first line of the output. Run the program and compare.\""
+        },
+        {
+          "name": "second line matches the output",
+          "code": "lines = _stdout.splitlines()\nsame = isinstance(second_line, str) and len(lines) > 1 and second_line.strip() == lines[1]\nassert same, \"second_line does not match the second line of the output. Run the program and compare.\""
+        }
+      ],
+      "hints": [
+        "Go down the program one line at a time and note what each name holds after that line.",
+        "`pears` is worked out once, while `apples` is still 4. Setting `apples` to 10 afterwards does not change `pears`. A comma in `print` becomes a single space.",
+        "`first_line = \"7\"` and `second_line = \"apples 10\"`."
+      ],
+      "explanation": "`pears = apples + 3` ran while `apples` was 4, so `pears` holds 7. The next line gives `apples` a new value and changes nothing else: `pears` keeps the 7 it already has. The second `print` gets two values, the string `\"apples\"` and the number in `apples`, and puts one space between them.\n\nIf your guess differed from the output, you found a rule worth keeping: a line uses the values names hold when it runs. Predicting first is how you notice rules like that."
+    },
+    {
+      "id": "change-a-value",
+      "title": "Change a value",
+      "minutes": 10,
+      "body": "# Change a value\n\nPrograms keep their numbers and text in variables, usually set near the top. Every line that uses a variable reads what it holds, so changing one value changes every result worked out from it.\n\n```python\nguests = 4\nslices_each = 2\nslices = guests * slices_each\nprint(\"Slices to cut:\", slices)\n```\n\nThis prints `Slices to cut: 8`. Change the first line to `guests = 6`, run it again, and it prints `Slices to cut: 12`. Nothing else had to change, because `slices` is worked out from the two variables instead of being typed in.\n\n## One change at a time\n\nWhen you change a program, change one value, run it and read the output. If something goes wrong, you know which change caused it.\n",
+      "task": "Five more friends are coming, so there will be 9 people. Change the value of `people` to 9 and run the program. It should print `Bake 27 cookies`. Leave the other lines as they are.",
+      "starter": "cookies_each = 3\npeople = 4\ncookies = cookies_each * people\nprint(\"Bake\", cookies, \"cookies\")\n",
+      "solution": "cookies_each = 3\npeople = 9\ncookies = cookies_each * people\nprint(\"Bake\", cookies, \"cookies\")\n",
+      "checks": [
+        {
+          "name": "people is 9",
+          "code": "assert people == 9, people"
+        },
+        {
+          "name": "still three cookies each",
+          "code": "assert cookies_each == 3, cookies_each"
+        },
+        {
+          "name": "cookies follow people",
+          "code": "assert cookies == cookies_each * people, \"cookies should still be worked out as cookies_each * people.\""
+        },
+        {
+          "name": "prints the new amount",
+          "code": "assert \"Bake 27 cookies\" in _stdout, _stdout"
+        }
+      ],
+      "hints": [
+        "Find the line that says how many people there are.",
+        "Only the number after `people =` should change. `cookies` follows on its own, because it is worked out from `people`.",
+        "Change the second line to `people = 9`."
+      ],
+      "explanation": "`cookies` is worked out on the line after `people`, so changing `people` was enough: Python multiplied 3 by 9 and printed 27. Typing 27 into the `print` line would show the right text this once, but the next change to `people` would leave it wrong. Keeping each value in one variable gives you one place to change it."
+    },
+    {
+      "id": "add-a-line",
+      "title": "Add a line",
+      "minutes": 10,
+      "body": "# Add a line\n\nPython runs lines in order, so where you add a line matters as much as what it says. A new line can use any variable set above it, and only the lines below it see what it changes.\n\n```python\nsteps = 3000\nprint(\"Morning:\", steps)\nsteps = steps + 4500\nprint(\"Evening:\", steps)\n```\n\nThis prints `Morning: 3000`, then `Evening: 7500`. The third line takes the value in `steps`, adds 4500 and stores the result back in `steps`. The first `print` had already run by then, so it showed 3000.\n\n## Where it goes\n\nBefore adding a line, ask two questions. Which values does it need? Which later lines should see its result? Put it after the first and before the second.\n",
+      "task": "A bus ticket costs 3. Replace the comment with one line that takes 3 away from `money`, so the last line prints `After the bus: 11`. The first two lines of output should stay as they are.",
+      "starter": "money = 20\nprint(\"Start:\", money)\nmoney = money - 6\nprint(\"After lunch:\", money)\n# Add your line here.\nprint(\"After the bus:\", money)\n",
+      "solution": "money = 20\nprint(\"Start:\", money)\nmoney = money - 6\nprint(\"After lunch:\", money)\nmoney = money - 3\nprint(\"After the bus:\", money)\n",
+      "checks": [
+        {
+          "name": "three lines of output",
+          "code": "assert len(_stdout.splitlines()) == 3, _stdout"
+        },
+        {
+          "name": "start and lunch are unchanged",
+          "code": "assert _stdout.splitlines()[:2] == [\"Start: 20\", \"After lunch: 14\"], _stdout.splitlines()[:2]"
+        },
+        {
+          "name": "the bus is paid",
+          "code": "assert \"After the bus: 11\" in _stdout, _stdout"
+        },
+        {
+          "name": "money ends at 11",
+          "code": "assert money == 11, money"
+        }
+      ],
+      "hints": [
+        "The new line needs `money` as it is after lunch, and the last `print` needs to see the result.",
+        "Take 3 away from `money` and store the result back in `money`, the same way the lunch line takes away 6.",
+        "Replace the comment with `money = money - 3`."
+      ],
+      "explanation": "`money = money - 3` reads `money`, which is 14 after lunch, takes away 3 and stores 11. It sits between the two `print` lines, so the lunch line still shows 14 and the bus line shows 11.\n\nPut the same line just above the lunch `print` and that line would show 11 too, because every line below a change sees it. Where a line goes is part of what it does."
+    },
+    {
+      "id": "what-a-function-is-for",
+      "title": "What a function is for",
+      "minutes": 15,
+      "body": "# What a function is for\n\nWhen the same steps are needed more than once, you can give them a name and run them by that name. A named block of steps is a function. You write it once and use it as often as you like.\n\n```python\ndef greet(name):\n    print(\"Hello, \" + name + \"!\")\n\ngreet(\"Ada\")\ngreet(\"Sam\")\n```\n\n- `def greet(name):` starts the function. The indented lines under it are its body.\n- `name` is a parameter: a variable that gets its value when the function is called.\n- `greet(\"Ada\")` calls the function. The body runs with `name` holding `\"Ada\"` and prints `Hello, Ada!`.\n- `+` between strings joins them into one string.\n\nDefining a function runs nothing. Only a call runs the body, once for each call.\n",
+      "task": "Add two calls below the last line, so the program also welcomes `\"Leo\"` and then `\"Ines\"`, in that order. Do not change the function itself.",
+      "starter": "def welcome(name):\n    print(\"Welcome, \" + name + \".\")\n    print(\"Your seat is ready.\")\n\n\nwelcome(\"Maya\")\n",
+      "solution": "def welcome(name):\n    print(\"Welcome, \" + name + \".\")\n    print(\"Your seat is ready.\")\n\n\nwelcome(\"Maya\")\nwelcome(\"Leo\")\nwelcome(\"Ines\")\n",
+      "checks": [
+        {
+          "name": "welcomes Maya, Leo and Ines",
+          "code": "for person in [\"Maya\", \"Leo\", \"Ines\"]:\n    assert \"Welcome, \" + person + \".\" in _stdout, _stdout"
+        },
+        {
+          "name": "in that order",
+          "code": "welcomes = [line for line in _stdout.splitlines() if line.startswith(\"Welcome\")]\nassert welcomes == [\"Welcome, Maya.\", \"Welcome, Leo.\", \"Welcome, Ines.\"], welcomes"
+        },
+        {
+          "name": "every guest gets a seat",
+          "code": "assert _stdout.count(\"Your seat is ready.\") == 3, _stdout"
+        },
+        {
+          "name": "the function still welcomes anyone",
+          "code": "import contextlib, io\nout = io.StringIO()\nwith contextlib.redirect_stdout(out):\n    welcome(\"Zoe\")\nassert out.getvalue() == \"Welcome, Zoe.\\nYour seat is ready.\\n\", out.getvalue()"
+        }
+      ],
+      "hints": [
+        "A call is the function's name followed by a value in round brackets, like `welcome(\"Maya\")` on the last line.",
+        "Each new call goes on its own line under `welcome(\"Maya\")`, not indented, so it is not part of the function's body.",
+        "Add `welcome(\"Leo\")` and then `welcome(\"Ines\")` as the last two lines."
+      ],
+      "explanation": "Each call runs the whole body again with a different value in `name`, so three calls give three welcomes, each followed by the seat line. Without the function you would copy both `print` lines for every guest, and a change to the wording would mean an edit in each copy. With it, you change the body once and every call follows.\n\nOne check also called `welcome(\"Zoe\")` itself, which works because the function takes any name."
+    },
+    {
+      "id": "what-return-does",
+      "title": "What return does",
+      "minutes": 15,
+      "body": "# What return does\n\nA function can hand a value back to the line that called it. `return` does that: it ends the call, and the call becomes that value. A function without `return` gives back `None`, Python's value for \"nothing\".\n\n```python\ndef double(n):\n    return n * 2\n\nresult = double(4)\nprint(result)\nprint(double(10) + 1)\n```\n\nThis prints `8`, then `21`. `double(4)` becomes 8, so `result` holds 8. Because a call is a value, you can store it, print it or use it in a sum, as the last line does.\n\n## Printing is not returning\n\n`print` only shows text to a person. A function that prints its answer leaves nothing for the rest of the program to use. Return the answer instead, and let the line that called the function decide whether to print it.\n",
+      "task": "Run the program: it prints `180`, then `Seconds: None`. Change `minutes_to_seconds` so it returns `minutes * 60` instead of printing it. The program should then print only `Seconds: 180`.",
+      "starter": "def minutes_to_seconds(minutes):\n    print(minutes * 60)\n\n\nseconds = minutes_to_seconds(3)\nprint(\"Seconds:\", seconds)\n",
+      "solution": "def minutes_to_seconds(minutes):\n    return minutes * 60\n\n\nseconds = minutes_to_seconds(3)\nprint(\"Seconds:\", seconds)\n",
+      "checks": [
+        {
+          "name": "returns the seconds",
+          "code": "assert minutes_to_seconds(3) == 180, minutes_to_seconds(3)"
+        },
+        {
+          "name": "works for any number of minutes",
+          "code": "assert minutes_to_seconds(10) == 600, minutes_to_seconds(10)\nassert minutes_to_seconds(0) == 0, minutes_to_seconds(0)"
+        },
+        {
+          "name": "the function prints nothing itself",
+          "code": "import contextlib, io\nout = io.StringIO()\nwith contextlib.redirect_stdout(out):\n    minutes_to_seconds(5)\nassert out.getvalue() == \"\", \"minutes_to_seconds should return its answer, not print it.\""
+        },
+        {
+          "name": "the program prints the result",
+          "code": "assert _stdout == \"Seconds: 180\\n\", _stdout"
+        }
+      ],
+      "hints": [
+        "The starter prints `180`, then `Seconds: None`: the number reached the screen but not the variable `seconds`.",
+        "Inside the function, replace `print(...)` with `return ...`, keeping `minutes * 60`.",
+        "The body becomes `return minutes * 60`."
+      ],
+      "explanation": "`return minutes * 60` hands 180 back to the line `seconds = minutes_to_seconds(3)`, so `seconds` holds 180 and the last line prints it. Before, the function printed 180 and then ended without `return`, so the call gave back `None`: you saw the number, but the program had nothing to keep.\n\nThe checks called the function with other numbers and compared what came back. Most tasks in the next course work this way: write a function that returns its answer."
+    },
+    {
+      "id": "fix-an-error",
+      "title": "Fix an error from its message",
+      "minutes": 15,
+      "body": "# Fix an error from its message\n\nWhen Python cannot run a line, it stops and reports an error. The report ends with the line that failed, the kind of error and a message. Read that end first.\n\n- `NameError: name 'totl' is not defined` means a line used a name that was never set. It is usually a typo.\n- `TypeError: can only concatenate str (not \"int\") to str` means `+` got a string and a number. Concatenate means join: `+` joins two strings or adds two numbers, but not one of each.\n\n`str(...)` turns a number into a string, so it can be joined:\n\n```python\ncount = 3\nprint(\"Tickets: \" + str(count))\n```\n\nAn error inside a function shows up only when the function is called. In this lesson the checks make the calls, so the error appears in the check results.\n",
+      "task": "Running the file only defines `ticket_label`, so nothing fails yet. Press Check: each check calls it with a number of seats, and Python stops with an error. Read the error, fix the `return` line and check again. `ticket_label(\"Row A\", 4)` should return `\"Row A: 4 seats\"`.",
+      "starter": "def ticket_label(name, seats):\n    return name + \": \" + seats + \" seats\"\n\n\n# Running this file only defines the function.\n# Press Check: the checks call it with numbers.\n",
+      "solution": "def ticket_label(name, seats):\n    return name + \": \" + str(seats) + \" seats\"\n\n\n# Running this file only defines the function.\n# Press Check: the checks call it with numbers.\n",
+      "checks": [
+        {
+          "name": "labels a row",
+          "code": "assert ticket_label(\"Row A\", 4) == \"Row A: 4 seats\", ticket_label(\"Row A\", 4)"
+        },
+        {
+          "name": "works for larger numbers",
+          "code": "assert ticket_label(\"Balcony\", 12) == \"Balcony: 12 seats\", ticket_label(\"Balcony\", 12)"
+        },
+        {
+          "name": "works for zero",
+          "code": "assert ticket_label(\"Stage\", 0) == \"Stage: 0 seats\", ticket_label(\"Stage\", 0)"
+        },
+        {
+          "name": "returns a string",
+          "code": "assert isinstance(ticket_label(\"Row B\", 2), str), \"ticket_label should return a string.\""
+        }
+      ],
+      "hints": [
+        "Press Check and read the end of the error: the kind, `TypeError`, then the message and the line it points to.",
+        "`seats` holds a number, and `+` cannot join a string and a number. `str(seats)` gives the same number as a string.",
+        "`return name + \": \" + str(seats) + \" seats\"`."
+      ],
+      "explanation": "The message said `can only concatenate str (not \"int\") to str`: the `return` line tried to join the string `\": \"` and the number in `seats`. `str(seats)` turns 4 into the string `\"4\"`, so every piece is a string and `+` can join them.\n\nThe error did not appear when you ran the file, because defining a function runs nothing. It appeared when a check called the function, on the line the message named. Reading the end of an error first, then going to that line, is the quickest way to fix most mistakes."
+    },
+    {
+      "id": "write-a-small-program",
+      "title": "Write a small program",
+      "minutes": 20,
+      "body": "# Write a small program\n\nYou now have every piece of a small program: variables hold values, a function holds steps you reuse, `return` hands back an answer and `print` shows it.\n\n```python\ndef area(width, length):\n    return width * length\n\nkitchen = area(3, 4)\nhall = area(1, 5)\nprint(\"Kitchen:\", kitchen)\nprint(\"Both:\", kitchen + hall)\n```\n\nA function can take several parameters, separated by commas. A call fills them in order: `area(3, 4)` sets `width` to 3 and `length` to 4. Arithmetic follows the usual order, so `2 + 3 * 4` is 14: times comes before plus.\n\n## Plan, then type\n\nDecide what goes in and what comes out, and work one example out by hand. Then write the code, run it and compare the output with your example.\n",
+      "task": "Write `trip_cost(km, price_per_km, fee)` that returns the distance times the price per kilometre, plus the fee. Then print the cost of a 120 km trip at 2 per km with a fee of 10, so the output is `Trip: 250`.",
+      "starter": "# Write trip_cost(km, price_per_km, fee) here.\n\n\n# Then print the cost of a 120 km trip\n# at 2 per km with a fee of 10.\n",
+      "solution": "def trip_cost(km, price_per_km, fee):\n    return km * price_per_km + fee\n\n\nprint(\"Trip:\", trip_cost(120, 2, 10))\n",
+      "checks": [
+        {
+          "name": "returns the trip cost",
+          "code": "assert trip_cost(120, 2, 10) == 250, trip_cost(120, 2, 10)"
+        },
+        {
+          "name": "adds the fee once",
+          "code": "assert trip_cost(0, 2, 10) == 10, trip_cost(0, 2, 10)\nassert trip_cost(5, 3, 0) == 15, trip_cost(5, 3, 0)"
+        },
+        {
+          "name": "returns the cost without printing it",
+          "code": "import contextlib, io\nout = io.StringIO()\nwith contextlib.redirect_stdout(out):\n    value = trip_cost(1, 1, 1)\nassert value == 2, value\nassert out.getvalue() == \"\", \"trip_cost should return the cost, not print it.\""
+        },
+        {
+          "name": "prints the trip",
+          "code": "assert \"Trip: 250\" in _stdout, _stdout"
+        }
+      ],
+      "hints": [
+        "Start with the function's first line: `def`, the name, the three parameters in brackets, and a colon.",
+        "The body is one `return` line: distance times price, plus the fee. Then, at the end of the file and not indented, print `\"Trip:\"` and a call to the function.",
+        "`def trip_cost(km, price_per_km, fee):` with `return km * price_per_km + fee` indented under it, then `print(\"Trip:\", trip_cost(120, 2, 10))`."
+      ],
+      "explanation": "`return km * price_per_km + fee` multiplies first and adds after, the usual order, so 120 times 2 gives 240 and the fee makes 250. The function returns the number and leaves printing to the last line, which is why the checks could call it with other trips and compare the answers.\n\nThat is the shape of nearly every task in Python foundations, the next course: write a function that returns its answer, then call it. Its first lessons build on what you have met here: variables, strings, `print`, `return` and reading errors."
+    }
+  ]
+}

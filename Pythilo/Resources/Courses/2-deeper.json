@@ -3,6 +3,10 @@
   "title": "Python deeper",
   "summary": "Packages, how objects behave, classes in depth, iteration tools, errors, pattern matching, functools and typing.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "modules-and-imports",

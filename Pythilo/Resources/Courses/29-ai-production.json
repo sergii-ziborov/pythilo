@@ -3,6 +3,11 @@
   "title": "AI: retrieval, tool boundaries and evaluation",
   "summary": "Twelve engineering contracts for permission-aware retrieval, fusion, context budgets, retrieval metrics, citation checks, authorized tools, approval identity, bounded agent loops, versioned caches, evaluation gates and prompt-data separation. No model service or API key is required.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ai",
+    "ai-building-blocks"
+  ],
   "lessons": [
     {
       "id": "ai-authorized-retrieval",

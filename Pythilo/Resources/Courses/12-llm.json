@@ -3,6 +3,10 @@
   "title": "AI: language models from the inside",
   "summary": "Tokens, embeddings, retrieval, sampling, attention and transformer blocks, then a tiny GPT trained on the device, LoRA fine-tuning and perplexity.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "ml"
+  ],
   "lessons": [
     {
       "id": "tokens",

@@ -3,6 +3,11 @@
   "title": "Architecture in Python",
   "summary": "Layers, ports and adapters, repositories, services and events: structure an application so each part can be tested alone.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "deeper",
+    "testing"
+  ],
   "lessons": [
     {
       "id": "layers-and-import-direction",
@@ -62,11 +67,11 @@
         },
         {
           "name": "the shell syncs real folders",
-          "code": "from pathlib import Path\nsrc, dst = Path(\"shell_src\"), Path(\"shell_dst\")\nsrc.mkdir()\ndst.mkdir()\n(src / \"a.txt\").write_text(\"new\")\n(src / \"b.txt\").write_text(\"same\")\n(dst / \"b.txt\").write_text(\"same\")\n(dst / \"c.txt\").write_text(\"old\")\ngot = sync(\"shell_src\", \"shell_dst\")\nassert got == [(\"copy\", \"a.txt\"), (\"delete\", \"c.txt\")], got\nfiles = {p.name: p.read_text() for p in dst.iterdir()}\nassert files == {\"a.txt\": \"new\", \"b.txt\": \"same\"}, files"
+          "code": "import shutil\nfor _folder in (\"shell_src\", \"shell_dst\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nsrc, dst = Path(\"shell_src\"), Path(\"shell_dst\")\nsrc.mkdir()\ndst.mkdir()\n(src / \"a.txt\").write_text(\"new\")\n(src / \"b.txt\").write_text(\"same\")\n(dst / \"b.txt\").write_text(\"same\")\n(dst / \"c.txt\").write_text(\"old\")\ngot = sync(\"shell_src\", \"shell_dst\")\nassert got == [(\"copy\", \"a.txt\"), (\"delete\", \"c.txt\")], got\nfiles = {p.name: p.read_text() for p in dst.iterdir()}\nassert files == {\"a.txt\": \"new\", \"b.txt\": \"same\"}, files"
         },
         {
           "name": "a second sync has nothing to do",
-          "code": "from pathlib import Path\nsrc, dst = Path(\"again_src\"), Path(\"again_dst\")\nsrc.mkdir()\ndst.mkdir()\n(src / \"a.txt\").write_text(\"v2\")\n(dst / \"a.txt\").write_text(\"v1\")\ngot = sync(src, dst)\nassert got == [(\"update\", \"a.txt\")], got\nassert (dst / \"a.txt\").read_text() == \"v2\", (dst / \"a.txt\").read_text()\ngot = sync(src, dst)\nassert got == [], got"
+          "code": "import shutil\nfor _folder in (\"again_src\", \"again_dst\",):\n    shutil.rmtree(_folder, ignore_errors=True)  # fresh on every Check\nfrom pathlib import Path\nsrc, dst = Path(\"again_src\"), Path(\"again_dst\")\nsrc.mkdir()\ndst.mkdir()\n(src / \"a.txt\").write_text(\"v2\")\n(dst / \"a.txt\").write_text(\"v1\")\ngot = sync(src, dst)\nassert got == [(\"update\", \"a.txt\")], got\nassert (dst / \"a.txt\").read_text() == \"v2\", (dst / \"a.txt\").read_text()\ngot = sync(src, dst)\nassert got == [], got"
         }
       ],
       "hints": [

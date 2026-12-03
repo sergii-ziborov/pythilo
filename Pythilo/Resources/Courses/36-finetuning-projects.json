@@ -3,6 +3,10 @@
   "title": "Pretrained transformers & LoRA projects",
   "kind": "path",
   "summary": "Six complete CPU projects: real BERT-Tiny weights, review datasets, training, validation, exact resume and deployment artifacts.",
+  "level": "Advanced",
+  "prerequisites": [
+    "transformer-engineering"
+  ],
   "lessons": [
     {
       "id": "project-torchbertfull",

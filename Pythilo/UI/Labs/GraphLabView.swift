@@ -35,6 +35,7 @@ struct GraphLabView: View {
     @State private var trace: GraphLabTrace?
     @State private var step = 0.0
     @State private var measure: LabScaleResult?
+    @State private var runs = LabRunSources()
     @State private var bridge = EditorKeyboardBridge()
     private let session = RunSession.shared
 
@@ -51,8 +52,14 @@ struct GraphLabView: View {
                     LabScaleButton(action: runMeasure)
                     if session.isBusy { LabActionButton(title: "Stop", action: session.stop) }
                 }
-                if let trace, trace.algorithm == algorithm.rawValue { traceView(trace) }
-                if let measure, measure.variant == algorithm.rawValue { LabScaleCard(result: measure) }
+                if let trace, trace.algorithm == algorithm.rawValue {
+                    if runs.isStale(.trace, current: source.wrappedValue) { LabStaleNote(text: "You changed the code. This trace is from the earlier version. Trace again to update it.") }
+                    traceView(trace)
+                }
+                if let measure, measure.variant == algorithm.rawValue {
+                    if runs.isStale(.scale, current: source.wrappedValue) { LabStaleNote(text: "You changed the code. These timings are from the earlier version. Run How it scales again to update them.") }
+                    LabScaleCard(result: measure)
+                }
                 Text("The search reads the graph only through graph.neighbors(node), and each call is one step here. In Dijkstra it gives (node, weight) pairs.")
                     .font(.system(size: 13))
                     .foregroundStyle(AppTheme.secondary)
@@ -70,9 +77,11 @@ struct GraphLabView: View {
             session.onCustom = { kind, data in
                 if kind == "lab_graph_trace", let value = try? JSONDecoder().decode(GraphLabTrace.self, from: data) {
                     trace = value
+                    runs.arrived(.trace)
                     step = 0
                 } else if kind == "lab_scale", let value = try? JSONDecoder().decode(LabScaleResult.self, from: data) {
                     measure = value
+                    runs.arrived(.scale)
                 }
             }
         }
@@ -98,13 +107,15 @@ struct GraphLabView: View {
         bridge.dismissKeyboard()
         session.clearOutput()
         let size = topology == "dense" ? 10 : 16
-        session.submit(["kind": "lab_graph_trace", "algorithm": algorithm.rawValue, "source": source.wrappedValue, "topology": topology, "size": size], label: "trace")
+        let job = session.submit(["kind": "lab_graph_trace", "algorithm": algorithm.rawValue, "source": source.wrappedValue, "topology": topology, "size": size], label: "trace")
+        runs.sent(.trace, source.wrappedValue, job: job)
     }
 
     private func runMeasure() {
         bridge.dismissKeyboard()
         session.clearOutput()
-        session.submit(["kind": "lab_graph_measure", "algorithm": algorithm.rawValue, "source": source.wrappedValue, "topology": topology], label: "scale")
+        let job = session.submit(["kind": "lab_graph_measure", "algorithm": algorithm.rawValue, "source": source.wrappedValue, "topology": topology], label: "scale")
+        runs.sent(.scale, source.wrappedValue, job: job)
     }
 
     private func traceView(_ trace: GraphLabTrace) -> some View {

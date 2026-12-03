@@ -3,6 +3,10 @@
   "title": "Working with AI tools",
   "summary": "On-device or cloud models, availability, token budgets, prompts, guided output, streaming, tools, privacy, retries and evals.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "deeper"
+  ],
   "lessons": [
     {
       "id": "on-device-or-cloud",

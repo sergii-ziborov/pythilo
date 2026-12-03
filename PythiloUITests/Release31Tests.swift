@@ -112,7 +112,9 @@ final class Release31Tests: XCTestCase {
 
     func testLearnTracksAndSearch() throws {
         let app = launch(["-tab", "learn"])
-        XCTAssertTrue(app.buttons["learn-continue"].waitForExistence(timeout: 30))
+        // Continue once a lesson was opened; before that, the two ways in.
+        let learnStart = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["learn-continue", "learn-entrance-experienced"])).firstMatch
+        XCTAssertTrue(learnStart.waitForExistence(timeout: 30))
         XCTAssertTrue(app.descendants(matching: .any)["learn-practice"].exists)
         let ml = app.buttons["learn-track-ml"]
         for _ in 0..<4 where !ml.isHittable { app.swipeUp() }

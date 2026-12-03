@@ -1219,3 +1219,76 @@ the menu. Screenshots checked in light and dark appearance. No physical-device r
 1.3 (39) archives from `be21125`. Build 39 is `VALID` and `READY_FOR_BETA_TESTING` for
 the internal group with en-US and ru notes (`docs/app-store/testflight-39.json`). No 1.3
 App Store version has been created.
+
+## Lesson → check → Lab → project, stages 0–3 of the 3 December plan — 1.3 (40)
+
+The plan of 3 December 2026 asks for stages 0–10 in order and calls stages 0–3 the first
+finished package; this release is that package. Stages 4–10 (moving progress between the
+site and the app, lesson tools in MCP, three end-to-end routes, charts in your own projects,
+SQLite and asyncio Labs, a computer vision project) are not started.
+
+**Stage 0, baseline at `403cfd3`.** Lessons live in `Pythilo/Resources/Courses/*.json`; the
+app and the site check them with the same `pythilo_runtime/lessons.py`. App progress is in
+UserDefaults (`pythilo.completedLessons`) and drafts in `LessonDrafts/<lesson id>/solution.py`;
+the site keeps both in `localStorage`. The verifier gave 590 lessons, 488 verified, 95 skipped
+(no torch locally) and 13 known failures (the six BERT project bodies and the slow
+`memoized-stairs` starter). Reproduced: the official solution of `values-and-names` passed
+5/5 in the lesson and 4/5 under `pytest` in a lesson project, because the exported test set
+`_stdout = ""` and star-imported the solution (which also hides the `_`-names 200 checks use).
+Found on the way: three lessons (`pathlib-and-shutil`, `virtual-environments`,
+`functional-core-imperative-shell`) failed a second Check of a correct solution, because their
+checks made folders in the working directory and never removed them.
+
+**Stage 1, lesson projects.** `lessons.py` now has `run_solution` and `run_check`, which
+`check(job)` uses; the app and the site call it as before. A lesson kept as a project
+(`LessonExport`) carries that file as `lesson_checks.py`; `conftest.py` runs `solution.py`
+once per test run as a module named `solution` with its output in `_stdout`, and each test
+runs one check, in order, in its namespace, with the lesson's explanations. A solution that
+raises on load is an error in every test, with its traceback in `solution.py`. The
+fine-tuning projects keep their own templates. The three lessons above start from fresh
+folders on every Check. Checked: every lesson's solution and starter exported and run by both
+checkers in separate folders give the same verdict for 1195 of 1196 runs (the other is the
+deliberately slow starter that the comparison timed out); a missing print, a wrong return and
+a crash on load fail the same checks in both; on the simulator, `pytest` in an exported
+project passes 5/5, then fails the output check after the print is removed and errors all
+tests on a crash, three runs in one interpreter (`RuntimeGateTests`), a NumPy lesson passes,
+and the whole path lesson → Check → Keep as a project → Terminal `pytest` passes in a UI test.
+
+**Stage 2, lessons.**
+- First steps in programming (`first-steps`, 8 lessons: run, predict, change a value, add a
+  line, what a function is for, what `return` does, fix an error, write a small program).
+  Learn and the site's /learn page open with two ways in, "I'm new to programming" and "I
+  already program and I'm learning Python". Course files carry `level` and `prerequisites`,
+  and each course shows its level, what it assumes and where it runs. Foundations' first
+  lessons explain the lists, `type(x).__name__`, tuple swap, loops and defaults they use;
+  no Foundations task changed.
+- ML: Overfitting chooses on validation and reports test once (the 10% margin is called this
+  exercise's rule; a sixth check tests the margin against the best epoch); Debugging training
+  states symptoms as hypotheses and shows legitimate zero gradients and why a correct loop may
+  not overfit one batch; SAM, DPO and masked attention open with a step worked by hand and a
+  first check on it. Each new check catches a wrong solution the old ones missed (SAM's
+  per-parameter norm, attention's missing `1/sqrt(D)`).
+- A lesson may carry `"revision"`. When it is newer than a draft's, the earlier code is kept
+  (`solution.r1.py` in the app, a separate key on the site), the editor starts from the new
+  starter, and a pass of the earlier version still counts and says so. No lesson needed one
+  in this release. Check results are tied to the code they ran on and marked once it changes.
+
+**Stage 3, lessons and Labs.** `labcode/lesson-links.json` records each of the 142
+lesson↔Lab pairs: 123 with the same contract, 17 related (different code, no transfer) and two
+with a visible adapter. Topological order (`build_order(needs)`, dependencies, `ValueError`)
+against the Lab's `task_order(graph)` (outgoing edges, `None`), and Bellman-Ford
+(`bellman_ford(nodes, …)` returning reachable costs) against `shortest(n, …)` (a list with
+`inf`). Neither side changed: an adapter after the learner's code converts edges and errors,
+and the differences are shown before it runs. Try my code in the Lab asks before replacing
+Lab code the learner changed, and Back to the lesson returns. A Lab result is marked once its
+code changes. The topological Lab gained chain and disconnected-graph checks.
+`scripts/verify-lab-links.py` (22 tests) runs every non-PyTorch linked solution through the
+Lab engine, with deliberately wrong versions failing; `LabsTests` runs all linked solutions,
+PyTorch ones included, on the simulator.
+
+Verification so far: the verifier gives 598 lessons, 497 verified, 95 skipped and only the
+BERT project bodies failing; with torch, 55/55 lessons of the four ML courses verify; the site's
+121 tests, TypeScript and the 815-page build pass; on the simulator the new and touched unit
+tests (`LessonExportTests`, `LessonRevisionTests`, `LessonLabLinkTests`, `LabsTests`, the two
+runtime gates) and UI tests (`CourseNavigationTests`, `LessonLabHandoffTests`) pass. The
+whole suite needs the new course packs on pythilo.com, because the app pins their URLs.

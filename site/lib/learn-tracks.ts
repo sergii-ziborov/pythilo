@@ -17,8 +17,8 @@ export type LearnTrack = {
 
 export const learnTracks: readonly LearnTrack[] = [
   { id: "python", title: "Python", short: "Python", icon: "code", accent: "#5AA9FF",
-    blurb: "From first values to concurrency, transactions and resilient services.",
-    courses: ["foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"] },
+    blurb: "From a first program to concurrency, transactions and resilient services.",
+    courses: ["first-steps", "foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"] },
   { id: "web", title: "Web, data & APIs", short: "Web & data", icon: "globe", accent: "#5FD6A8",
     blurb: "HTTP and APIs, validation, files and formats, and tests for real components.",
     courses: ["web", "data", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"] },
@@ -41,7 +41,7 @@ export const learnTracks: readonly LearnTrack[] = [
 
 /** A course's own icon. A course without one takes the icon of its track. */
 const courseIcons: Record<string, LearnIconName> = {
-  foundations: "terminal", deeper: "layers", "clean-code": "braces", testing: "checks", tools: "toolbox", architecture: "diagram", async: "split", "python-runtime": "cpu", "python-systems": "database",
+  "first-steps": "play", foundations: "terminal", deeper: "layers", "clean-code": "braces", testing: "checks", tools: "toolbox", architecture: "diagram", async: "split", "python-runtime": "cpu", "python-systems": "database",
   web: "server", data: "table", sqlite: "database", pydantic: "shield-check", "fastapi-httpx": "exchange", "data-formats": "file", "data-practice": "funnel", "testing-practice": "clipboard-check", "reliable-python": "refresh",
   math: "sigma", ml: "flame", "ml-practice": "scatter", "ml-evaluation": "bars", "ml-statistics": "distribution", "ml-production": "box", "ml-systems": "workflow", "deep-learning-practice": "loss-curve", "pytorch-training": "dumbbell", "robust-ml-engineering": "error-bars",
   llm: "tokens", ai: "chat", "ai-building-blocks": "blocks", "ai-production": "lock", "ai-systems": "nodes", "transformer-engineering": "attention", "finetuning-projects": "sliders", "alignment-engineering": "scale",
@@ -60,6 +60,15 @@ export function trackOf(course: CourseRef): LearnTrack {
 
 export const courseIcon = (course: CourseRef): LearnIconName => courseIcons[course.id] ?? trackOf(course).icon;
 export const courseIconIds = Object.keys(courseIcons);
+
+/**
+ * The two ways into Learn, the same as LearnEntrance in the app. Each leads to a course;
+ * its level, what it assumes and where it runs come from that course's data.
+ */
+export const learnEntrances = [
+  { id: "new", title: "I'm new to programming", course: "first-steps" },
+  { id: "experienced", title: "I already program and I'm learning Python", course: "foundations" },
+] as const;
 
 /** Every course once, grouped by track in track order. Tracks without courses are left out. */
 export function groupByTrack<T extends CourseRef>(courses: readonly T[]): { track: LearnTrack; courses: T[] }[] {

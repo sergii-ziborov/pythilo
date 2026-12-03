@@ -3,6 +3,12 @@
   "title": "Projects: integrate and review a complete contract",
   "summary": "Six larger local projects combining persistence, concurrency, honest model selection, monitoring, authorized retrieval and tool execution. Each has executable failure checks and a review rubric; completing them is evidence to discuss, not a seniority certificate.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "python-systems",
+    "ml-production",
+    "ai-production"
+  ],
   "lessons": [
     {
       "id": "project-ledger",

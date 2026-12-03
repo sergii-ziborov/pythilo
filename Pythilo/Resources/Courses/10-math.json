@@ -3,6 +3,10 @@
   "title": "The mathematics of neural networks",
   "summary": "Vectors, matrices, derivatives, backprop, softmax, probability, eigenvalues, optimizers and initialisation in NumPy.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "vectors-and-norms",

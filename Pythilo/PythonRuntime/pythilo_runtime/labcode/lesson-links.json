@@ -1,0 +1,1059 @@
+{
+  "about": [
+    "Every link between a lesson and a Lab, read by the app, the website and scripts/verify-lab-links.py.",
+    "A Lab's own \"lessons\" list names the same pairs; the verify script keeps the two in step.",
+    "contract \"same\": the lesson's code is valid Lab code for the variant, as it is.",
+    "contract \"adapter\": the two ask for different functions. lessonSide and labSide describe each, and the adapter",
+    "lines are added after the lesson's code, where the learner can read them, so the Lab can call it.",
+    "contract \"related\": the Lab traces the idea the lesson teaches but asks for different code, so no code moves.",
+    "Lab code made from a lesson: the header lines with {lesson} replaced by the lesson's title, the lesson's code",
+    "with trailing whitespace removed, then for an adapter two blank lines and the adapter lines. It ends with one newline."
+  ],
+  "header": [
+    "# From the lesson \"{lesson}\".",
+    "# Edits here stay in this Lab. Your lesson code does not change."
+  ],
+  "links": [
+    {
+      "id": "binary-search@binsearch",
+      "lesson": "binary-search",
+      "lab": "binsearch",
+      "variant": "search",
+      "contract": "same"
+    },
+    {
+      "id": "pair-sum-pointers@window",
+      "lesson": "pair-sum-pointers",
+      "lab": "window",
+      "contract": "related"
+    },
+    {
+      "id": "longest-unique-window@window",
+      "lesson": "longest-unique-window",
+      "lab": "window",
+      "variant": "unique",
+      "contract": "same"
+    },
+    {
+      "id": "balanced-brackets@stackqueue",
+      "lesson": "balanced-brackets",
+      "lab": "stackqueue",
+      "variant": "brackets",
+      "contract": "same"
+    },
+    {
+      "id": "queue-elimination@stackqueue",
+      "lesson": "queue-elimination",
+      "lab": "stackqueue",
+      "contract": "related"
+    },
+    {
+      "id": "recursive-permutations@recursion",
+      "lesson": "recursive-permutations",
+      "lab": "recursion",
+      "variant": "permutations",
+      "contract": "same"
+    },
+    {
+      "id": "power-set@recursion",
+      "lesson": "power-set",
+      "lab": "recursion",
+      "contract": "related"
+    },
+    {
+      "id": "merge-sort@recursion",
+      "lesson": "merge-sort",
+      "lab": "recursion",
+      "variant": "mergesort",
+      "contract": "same"
+    },
+    {
+      "id": "insertion-sort@sorting",
+      "lesson": "insertion-sort",
+      "lab": "sorting",
+      "contract": "related"
+    },
+    {
+      "id": "merge-sort@sorting",
+      "lesson": "merge-sort",
+      "lab": "sorting",
+      "contract": "related"
+    },
+    {
+      "id": "quicksort-partition@sorting",
+      "lesson": "quicksort-partition",
+      "lab": "sorting",
+      "contract": "related"
+    },
+    {
+      "id": "reverse-linked-list@linkedlist",
+      "lesson": "reverse-linked-list",
+      "lab": "linkedlist",
+      "variant": "reverse",
+      "contract": "same"
+    },
+    {
+      "id": "linked-list-middle@linkedlist",
+      "lesson": "linked-list-middle",
+      "lab": "linkedlist",
+      "variant": "middle",
+      "contract": "same"
+    },
+    {
+      "id": "hash-two-sum@hash",
+      "lesson": "hash-two-sum",
+      "lab": "hash",
+      "contract": "related"
+    },
+    {
+      "id": "bst-insert@bst",
+      "lesson": "bst-insert",
+      "lab": "bst",
+      "variant": "insert",
+      "contract": "same"
+    },
+    {
+      "id": "bst-delete@bst",
+      "lesson": "bst-delete",
+      "lab": "bst",
+      "variant": "delete",
+      "contract": "same"
+    },
+    {
+      "id": "heap-push-pop@heap",
+      "lesson": "heap-push-pop",
+      "lab": "heap",
+      "variant": "push",
+      "contract": "same"
+    },
+    {
+      "id": "k-smallest@heap",
+      "lesson": "k-smallest",
+      "lab": "heap",
+      "contract": "related"
+    },
+    {
+      "id": "trie-prefix@trie",
+      "lesson": "trie-prefix",
+      "lab": "trie",
+      "contract": "related"
+    },
+    {
+      "id": "union-find@unionfind",
+      "lesson": "union-find",
+      "lab": "unionfind",
+      "contract": "related"
+    },
+    {
+      "id": "lru-cache@lru",
+      "lesson": "lru-cache",
+      "lab": "lru",
+      "variant": "cache",
+      "contract": "same"
+    },
+    {
+      "id": "bfs-shortest-path@graph",
+      "lesson": "bfs-shortest-path",
+      "lab": "graph",
+      "contract": "related"
+    },
+    {
+      "id": "dfs-components@graph",
+      "lesson": "dfs-components",
+      "lab": "graph",
+      "contract": "related"
+    },
+    {
+      "id": "dijkstra@graph",
+      "lesson": "dijkstra",
+      "lab": "graph",
+      "contract": "related"
+    },
+    {
+      "id": "dfs-components@flood",
+      "lesson": "dfs-components",
+      "lab": "flood",
+      "contract": "related"
+    },
+    {
+      "id": "flood-fill-islands@flood",
+      "lesson": "flood-fill-islands",
+      "lab": "flood",
+      "variant": "islands",
+      "contract": "same"
+    },
+    {
+      "id": "memoized-stairs@dp",
+      "lesson": "memoized-stairs",
+      "lab": "dp",
+      "contract": "related"
+    },
+    {
+      "id": "coin-change@dp",
+      "lesson": "coin-change",
+      "lab": "dp",
+      "contract": "related"
+    },
+    {
+      "id": "longest-common-subsequence@dp",
+      "lesson": "longest-common-subsequence",
+      "lab": "dp",
+      "contract": "related"
+    },
+    {
+      "id": "n-queens@queens",
+      "lesson": "n-queens",
+      "lab": "queens",
+      "variant": "queens",
+      "contract": "same"
+    },
+    {
+      "id": "kmp-search@matching",
+      "lesson": "kmp-search",
+      "lab": "matching",
+      "variant": "kmp",
+      "contract": "same"
+    },
+    {
+      "id": "prefix-range@prefix",
+      "lesson": "prefix-range",
+      "lab": "prefix",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "next-warmer@monostack",
+      "lesson": "next-warmer",
+      "lab": "monostack",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "dependency-order@topological",
+      "lesson": "dependency-order",
+      "lab": "topological",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "topological-order@topological",
+      "lesson": "topological-order",
+      "lab": "topological",
+      "variant": "practice",
+      "contract": "adapter",
+      "lessonSide": {
+        "call": "build_order(needs)",
+        "inputs": "needs maps each task to the tasks it depends on. A dependency does not have to be a key.",
+        "result": "A list with each task after its dependencies, in the depth-first order that follows the order of keys and lists. The checks compare the exact list.",
+        "errors": "Raises ValueError when the tasks form a cycle.",
+        "data": "Each task points at what it waits for: needs[\"b\"] == [\"a\"] means b depends on a.",
+        "runtime": "The lesson runs your file once, then runs each check as an assert in the same namespace."
+      },
+      "labSide": {
+        "call": "task_order(graph)",
+        "inputs": "graph maps every node to its outgoing neighbours, and every neighbour is also a key.",
+        "result": "A list with every node once, each before its outgoing neighbours. Any valid order passes.",
+        "errors": "Returns None for a cycle. Nothing is raised.",
+        "data": "Each node points at what waits for it: graph[\"a\"] == [\"b\"] means a comes before b.",
+        "runtime": "The Lab traces task_order line by line on its first case, then calls it once per check. A traced run stops after 400,000 lines."
+      },
+      "adapter": [
+        "# Adapter: the Lab calls task_order(graph); the lesson asks for build_order(needs).",
+        "# Both describe the same edges, seen from opposite ends:",
+        "#   graph[\"a\"] == [\"b\"] says a comes before b (a points at what waits for it).",
+        "#   needs[\"b\"] == [\"a\"] says b depends on a (b points at what it waits for).",
+        "# So each edge a -> b in graph becomes \"b needs a\", and every node becomes a",
+        "# key of needs, even one without edges. build_order raises ValueError for a",
+        "# cycle; the Lab expects None instead.",
+        "def task_order(graph):",
+        "    needs = {node: [] for node in graph}",
+        "    for node, after in graph.items():",
+        "        for later in after:",
+        "            needs[later].append(node)",
+        "    try:",
+        "        return build_order(needs)",
+        "    except ValueError:",
+        "        return None"
+      ]
+    },
+    {
+      "id": "zero-one-knapsack@knapsack",
+      "lesson": "zero-one-knapsack",
+      "lab": "knapsack",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "bellman-ford@bellmanford",
+      "lesson": "bellman-ford",
+      "lab": "bellmanford",
+      "variant": "practice",
+      "contract": "adapter",
+      "lessonSide": {
+        "call": "bellman_ford(nodes, edges, start)",
+        "inputs": "nodes is a collection of node names, edges is a list of (u, v, cost) and start is one of the nodes.",
+        "result": "A dict of cheapest costs for the nodes start can reach. Unreachable nodes are left out.",
+        "errors": "Returns None when a negative cycle is reachable from start. A cycle start cannot reach changes nothing.",
+        "data": "Nodes can be any hashable values, such as letters.",
+        "runtime": "The lesson runs your file once, then runs each check as an assert in the same namespace."
+      },
+      "labSide": {
+        "call": "shortest(n, edges, start)",
+        "inputs": "n is the number of nodes, named 0 to n - 1, edges is a list of (from, to, weight) and start is a node number.",
+        "result": "A list of n distances, with float(\"inf\") for a node start cannot reach.",
+        "errors": "Returns None when a negative cycle is reachable from start. A cycle start cannot reach changes nothing.",
+        "data": "Nodes are the integers 0 to n - 1, which are also the list's indexes.",
+        "runtime": "The Lab traces shortest line by line on its first case, then calls it once per check. A traced run stops after 400,000 lines."
+      },
+      "adapter": [
+        "# Adapter: the Lab calls shortest(n, edges, start); the lesson asks for",
+        "# bellman_ford(nodes, edges, start).",
+        "# The Lab numbers its nodes 0 to n - 1, so they are passed as a list.",
+        "# Edges are (from, to, cost) on both sides and keep their direction.",
+        "# bellman_ford returns costs for reachable nodes only; the Lab wants one",
+        "# entry per node, with float(\"inf\") for a node start cannot reach.",
+        "# Both return None when a negative cycle is reachable from start.",
+        "def shortest(n, edges, start):",
+        "    costs = bellman_ford(list(range(n)), edges, start)",
+        "    if costs is None:",
+        "        return None",
+        "    return [costs.get(node, float(\"inf\")) for node in range(n)]"
+      ]
+    },
+    {
+      "id": "rolling-distance@editrows",
+      "lesson": "rolling-distance",
+      "lab": "editrows",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-standardize@standardize",
+      "lesson": "practice-standardize",
+      "lab": "standardize",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-confusion@confusion",
+      "lesson": "practice-confusion",
+      "lab": "confusion",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-precisionrecall@precisionrecall",
+      "lesson": "practice-precisionrecall",
+      "lab": "precisionrecall",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-threshold@threshold",
+      "lesson": "practice-threshold",
+      "lab": "threshold",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-crossvalidation@crossvalidation",
+      "lesson": "practice-crossvalidation",
+      "lab": "crossvalidation",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-ridge@ridge",
+      "lesson": "practice-ridge",
+      "lab": "ridge",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-gradientcheck@gradientcheck",
+      "lesson": "practice-gradientcheck",
+      "lab": "gradientcheck",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-adam@adam",
+      "lesson": "practice-adam",
+      "lab": "adam",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-minibatch@minibatch",
+      "lesson": "practice-minibatch",
+      "lab": "minibatch",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-naivebayes@naivebayes",
+      "lesson": "practice-naivebayes",
+      "lab": "naivebayes",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-pca@pca",
+      "lesson": "practice-pca",
+      "lab": "pca",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-silhouette@silhouette",
+      "lesson": "practice-silhouette",
+      "lab": "silhouette",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-softmax@softmax",
+      "lesson": "practice-softmax",
+      "lab": "softmax",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-attention@attention",
+      "lesson": "practice-attention",
+      "lab": "attention",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-causalmask@causalmask",
+      "lesson": "practice-causalmask",
+      "lab": "causalmask",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-nucleus@nucleus",
+      "lesson": "practice-nucleus",
+      "lab": "nucleus",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-beamsearch@beamsearch",
+      "lesson": "practice-beamsearch",
+      "lab": "beamsearch",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-bpe@bpe",
+      "lesson": "practice-bpe",
+      "lab": "bpe",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-retrieval@retrieval",
+      "lesson": "practice-retrieval",
+      "lab": "retrieval",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "practice-layernorm@layernorm",
+      "lesson": "practice-layernorm",
+      "lab": "layernorm",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-group-folds@groupfolds",
+      "lesson": "stat-group-folds",
+      "lab": "groupfolds",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-time-gap@temporal",
+      "lesson": "stat-time-gap",
+      "lab": "temporal",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-roc-auc@rocauc",
+      "lesson": "stat-roc-auc",
+      "lab": "rocauc",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-average-precision@averageprecision",
+      "lesson": "stat-average-precision",
+      "lab": "averageprecision",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-brier@brierscore",
+      "lesson": "stat-brier",
+      "lab": "brierscore",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-calibration-bins@calibration",
+      "lesson": "stat-calibration-bins",
+      "lab": "calibration",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-wilson@wilson",
+      "lesson": "stat-wilson",
+      "lab": "wilson",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "stat-multiple-testing@bhadjust",
+      "lesson": "stat-multiple-testing",
+      "lab": "bhadjust",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ml-point-in-time@asofjoin",
+      "lesson": "ml-point-in-time",
+      "lab": "asofjoin",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ml-boosting@boostedstumps",
+      "lesson": "ml-boosting",
+      "lab": "boostedstumps",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ml-psi@populationdrift",
+      "lesson": "ml-psi",
+      "lab": "populationdrift",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ml-conformal@conformal",
+      "lesson": "ml-conformal",
+      "lab": "conformal",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-rank-fusion@rankfusion",
+      "lesson": "ai-rank-fusion",
+      "lab": "rankfusion",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-token-windows@tokenwindows",
+      "lesson": "ai-token-windows",
+      "lab": "tokenwindows",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-context-pack@contextbudget",
+      "lesson": "ai-context-pack",
+      "lab": "contextbudget",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-retrieval-metrics@retrievalquality",
+      "lesson": "ai-retrieval-metrics",
+      "lab": "retrievalquality",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-citation-contract@citationcheck",
+      "lesson": "ai-citation-contract",
+      "lab": "citationcheck",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-authorized-retrieval@tenantretrieval",
+      "lesson": "ai-authorized-retrieval",
+      "lab": "tenantretrieval",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-tool-permissions@toolpolicy",
+      "lesson": "ai-tool-permissions",
+      "lab": "toolpolicy",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "ai-agent-budget@agentbudget",
+      "lesson": "ai-agent-budget",
+      "lab": "agentbudget",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-multiclassloss@multiclassloss",
+      "lesson": "systems-multiclassloss",
+      "lab": "multiclassloss",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-ndcg@ndcg",
+      "lesson": "systems-ndcg",
+      "lab": "ndcg",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-clusterbootstrap@clusterbootstrap",
+      "lesson": "systems-clusterbootstrap",
+      "lab": "clusterbootstrap",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-offpolicy@offpolicy",
+      "lesson": "systems-offpolicy",
+      "lab": "offpolicy",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-temperature@temperature",
+      "lesson": "systems-temperature",
+      "lab": "temperature",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-isotonic@isotonic",
+      "lesson": "systems-isotonic",
+      "lab": "isotonic",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-ridgeworkflow@ridgeworkflow",
+      "lesson": "project-ridgeworkflow",
+      "lab": "ridgeworkflow",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-nestedridge@nestedridge",
+      "lesson": "project-nestedridge",
+      "lab": "nestedridge",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-walkforward@walkforward",
+      "lesson": "project-walkforward",
+      "lab": "walkforward",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-stackingproject@stackingproject",
+      "lesson": "project-stackingproject",
+      "lab": "stackingproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-logisticproject@logisticproject",
+      "lesson": "project-logisticproject",
+      "lab": "logisticproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-rolloutmonitor@rolloutmonitor",
+      "lesson": "project-rolloutmonitor",
+      "lab": "rolloutmonitor",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-mmr@mmr",
+      "lesson": "systems-mmr",
+      "lab": "mmr",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-stopdecoder@stopdecoder",
+      "lesson": "systems-stopdecoder",
+      "lab": "stopdecoder",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-kvplanner@kvplanner",
+      "lesson": "systems-kvplanner",
+      "lab": "kvplanner",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-strictschema@strictschema",
+      "lesson": "systems-strictschema",
+      "lab": "strictschema",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-evalmatrix@evalmatrix",
+      "lesson": "systems-evalmatrix",
+      "lab": "evalmatrix",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "systems-provenance@provenance",
+      "lesson": "systems-provenance",
+      "lab": "provenance",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-bm25project@bm25project",
+      "lesson": "project-bm25project",
+      "lab": "bm25project",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-indexproject@indexproject",
+      "lesson": "project-indexproject",
+      "lab": "indexproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-ragproject@ragproject",
+      "lesson": "project-ragproject",
+      "lab": "ragproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-planproject@planproject",
+      "lesson": "project-planproject",
+      "lab": "planproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-batchproject@batchproject",
+      "lesson": "project-batchproject",
+      "lab": "batchproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-releaseproject@releaseproject",
+      "lesson": "project-releaseproject",
+      "lab": "releaseproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchclip@torchclip",
+      "lesson": "pt-torchclip",
+      "lab": "torchclip",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchgroups@torchgroups",
+      "lesson": "pt-torchgroups",
+      "lab": "torchgroups",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchdistill@torchdistill",
+      "lesson": "pt-torchdistill",
+      "lab": "torchdistill",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchcontrast@torchcontrast",
+      "lesson": "pt-torchcontrast",
+      "lab": "torchcontrast",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchema@torchema",
+      "lesson": "pt-torchema",
+      "lab": "torchema",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchtokens@torchtokens",
+      "lesson": "pt-torchtokens",
+      "lab": "torchtokens",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchmlp@torchmlp",
+      "lesson": "project-torchmlp",
+      "lab": "torchmlp",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchresume@torchresume",
+      "lesson": "project-torchresume",
+      "lab": "torchresume",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchlora@torchlora",
+      "lesson": "project-torchlora",
+      "lab": "torchlora",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchsdpa@torchsdpa",
+      "lesson": "pt-torchsdpa",
+      "lab": "torchsdpa",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchrope@torchrope",
+      "lesson": "pt-torchrope",
+      "lab": "torchrope",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchkv@torchkv",
+      "lesson": "pt-torchkv",
+      "lab": "torchkv",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchpacked@torchpacked",
+      "lesson": "pt-torchpacked",
+      "lab": "torchpacked",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchgqa@torchgqa",
+      "lesson": "pt-torchgqa",
+      "lab": "torchgqa",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "pt-torchrms@torchrms",
+      "lesson": "pt-torchrms",
+      "lab": "torchrms",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchblock@torchblock",
+      "lesson": "project-torchblock",
+      "lab": "torchblock",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchtinylm@torchtinylm",
+      "lesson": "project-torchtinylm",
+      "lab": "torchtinylm",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchseqcls@torchseqcls",
+      "lesson": "project-torchseqcls",
+      "lab": "torchseqcls",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertfull@torchbertfull",
+      "lesson": "project-torchbertfull",
+      "lab": "torchbertfull",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertlora@torchbertlora",
+      "lesson": "project-torchbertlora",
+      "lab": "torchbertlora",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertdomain@torchbertdomain",
+      "lesson": "project-torchbertdomain",
+      "lab": "torchbertdomain",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertcompare@torchbertcompare",
+      "lesson": "project-torchbertcompare",
+      "lab": "torchbertcompare",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertresume@torchbertresume",
+      "lesson": "project-torchbertresume",
+      "lab": "torchbertresume",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchbertmerge@torchbertmerge",
+      "lesson": "project-torchbertmerge",
+      "lab": "torchbertmerge",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchfocal@torchfocal",
+      "lesson": "research-torchfocal",
+      "lab": "torchfocal",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchsam@torchsam",
+      "lesson": "research-torchsam",
+      "lab": "torchsam",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchpcgrad@torchpcgrad",
+      "lesson": "research-torchpcgrad",
+      "lab": "torchpcgrad",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchgroupdro@torchgroupdro",
+      "lesson": "research-torchgroupdro",
+      "lab": "torchgroupdro",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchhetero@torchhetero",
+      "lesson": "research-torchhetero",
+      "lab": "torchhetero",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchqat@torchqat",
+      "lesson": "research-torchqat",
+      "lab": "torchqat",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchdpo@torchdpo",
+      "lesson": "research-torchdpo",
+      "lab": "torchdpo",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchgrpo@torchgrpo",
+      "lesson": "research-torchgrpo",
+      "lab": "torchgrpo",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchsupcon@torchsupcon",
+      "lesson": "research-torchsupcon",
+      "lab": "torchsupcon",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchmoe@torchmoe",
+      "lesson": "research-torchmoe",
+      "lab": "torchmoe",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchspeculative@torchspeculative",
+      "lesson": "research-torchspeculative",
+      "lab": "torchspeculative",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "research-torchgrammar@torchgrammar",
+      "lesson": "research-torchgrammar",
+      "lab": "torchgrammar",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchrobustproject@torchrobustproject",
+      "lesson": "project-torchrobustproject",
+      "lab": "torchrobustproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchuncertaintyproject@torchuncertaintyproject",
+      "lesson": "project-torchuncertaintyproject",
+      "lab": "torchuncertaintyproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchpreferenceproject@torchpreferenceproject",
+      "lesson": "project-torchpreferenceproject",
+      "lab": "torchpreferenceproject",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "project-torchmoeproject@torchmoeproject",
+      "lesson": "project-torchmoeproject",
+      "lab": "torchmoeproject",
+      "variant": "practice",
+      "contract": "same"
+    }
+  ]
+}

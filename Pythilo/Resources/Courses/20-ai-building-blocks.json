@@ -3,6 +3,10 @@
   "title": "AI: building blocks",
   "summary": "Eight hands-on lessons in attention, decoding, tokenization, retrieval and normalization.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "math"
+  ],
   "lessons": [
     {
       "id": "practice-softmax",

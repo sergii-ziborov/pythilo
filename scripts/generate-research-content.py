@@ -25,8 +25,8 @@ def main():
     for id,title,section in definitions:
         topic=dict(id=id,title=title,section=section)
         topics['topics']=[t for t in topics['topics'] if t['id']!=id]+[topic]
-    courses={False:dict(id='robust-ml-engineering',title='Robust training & uncertainty engineering',kind='path',summary='Own SAM, gradient surgery, Group DRO, heteroscedastic likelihood and fake quantization; train, select, export and audit two complete CPU experiments.',lessons=[]),
-             True:dict(id='alignment-engineering',title='Preference optimization & sparse AI engineering',kind='path',summary='Differentiate DPO and grouped policy objectives, route sparse experts, preserve speculative target mass, enforce grammars and train two complete local CPU projects.',lessons=[])}
+    courses={False:dict(id='robust-ml-engineering',title='Robust training & uncertainty engineering',kind='path',summary='Own SAM, gradient surgery, Group DRO, heteroscedastic likelihood and fake quantization; train, select, export and audit two complete CPU experiments.',level='Advanced',prerequisites=['pytorch-training'],lessons=[]),
+             True:dict(id='alignment-engineering',title='Preference optimization & sparse AI engineering',kind='path',summary='Differentiate DPO and grouped policy objectives, route sparse experts, preserve speculative target mass, enforce grammars and train two complete local CPU projects.',level='Advanced',prerequisites=['transformer-engineering'],lessons=[])}
     specs={}
     for row in rows:
         id=row['id'];source=(LABS/f'{id}.practice.answer.py').read_text()

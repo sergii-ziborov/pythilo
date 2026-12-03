@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GuideHeader, Note, Pager, Table, Toc } from "@/components/guide/doc";
 import { DeviceShot } from "@/components/site/phone";
-import { courses } from "@/lib/courses";
+import { courseById, courses } from "@/lib/courses";
+import { groupByTrack, learnEntrances } from "@/lib/learn-tracks";
 import { labCount, labGroups } from "@/lib/labs";
 import { shots } from "@/lib/shots";
 
@@ -12,14 +13,17 @@ export default function Page() {
   const path = courses.filter(course => course.kind !== "interview");
   const interview = courses.find(course => course.kind === "interview");
   const lessons = path.reduce((sum, course) => sum + course.lessons.length, 0);
+  // The ways in and the course list as the app shows them: by track, in the order to take them.
+  const entrances = learnEntrances.flatMap(entrance => { const course = courseById(entrance.course); return course ? [{ ...entrance, course }] : []; });
+  const ordered = groupByTrack(path).flatMap(group => group.courses);
   return <>
     <GuideHeader slug="learn" />
     <Toc items={[["path", "The path"], ["manage", "Download, remove and hide"], ["lesson", "A lesson"], ["checks", "Checks"], ["hints", "Hints and the solution"], ["debug", "Debug in a project"], ["progress", "Progress"], ["interview", "Interview practice"], ["labs", "Labs"], ["web", "On the website"]]} />
 
     <h2 id="path">The path</h2>
-    <p>The <span className="ui">Learn</span> tab starts with a card to <span className="ui">Start lesson</span> or <span className="ui">Continue lesson</span>, then your progress, <span className="ui">Interview practice</span> and the courses: {path.length} courses and {lessons} lessons in tracks (Python, Web &amp; data, ML, AI and Algorithms), each course with a ring that fills as you finish lessons and a check once it is downloaded. Tap a track chip to see only its courses, or search every lesson by name.</p>
-    <Table head={["#", "Course", "Lessons"]} rows={path.map((course, index) => [String(index + 1), <Link key="c" href={`/learn/${course.id}/`}>{course.title}</Link>, String(course.lessons.length)])} />
-    <p>A course screen shows how many lessons it has, the time they take, how many you have done, and a timeline of lessons with their length, parts and number of checks. The next one is marked <em>Up next</em>.</p>
+    <p>Until you open a first lesson, the <span className="ui">Learn</span> tab starts with two ways in: {entrances.map((entrance, index) => <span key={entrance.id}>{index ? " and " : null}<span className="ui">{entrance.title}</span>, which opens <Link href={`/learn/${entrance.course.id}/`}>{entrance.course.title}</Link></span>)}. After that it starts with a card to <span className="ui">Continue lesson</span>, then your progress, <span className="ui">Interview practice</span> and the courses: {path.length} courses and {lessons} lessons in tracks (Python, Web &amp; data, ML, AI and Algorithms), each course with a ring that fills as you finish lessons and a check once it is downloaded. Tap a track chip to see only its courses, or search every lesson by name.</p>
+    <Table head={["#", "Course", "Lessons"]} rows={ordered.map((course, index) => [String(index + 1), <Link key="c" href={`/learn/${course.id}/`}>{course.title}</Link>, String(course.lessons.length)])} />
+    <p>A course screen shows its level, what it assumes you already know, what its download brings, how many lessons it has, the time they take, how many you have done, and a timeline of lessons with their length, parts and number of checks. The next one is marked <em>Up next</em>.</p>
 
     <h2 id="manage">Download, remove and hide</h2>
     <p>Touch and hold a course for <span className="ui">Download course</span> (or <span className="ui">Remove download</span> once it is on the device) and <span className="ui">Hide course</span>. A course screen has the same actions in its <span className="ui">⋯</span> menu, and each track has <span className="ui">Download all</span> for its courses. In <span className="ui">Labs</span>, touch and hold a topic for the same actions.</p>
@@ -43,6 +47,7 @@ export default function Page() {
 
     <h2 id="debug">Debug in a project</h2>
     <p>From the check sheet, <span className="ui">Debug in a project</span> (or <span className="ui">Keep as a project</span> once it passes) turns the lesson into a normal project with <code>solution.py</code>, a <code>test_solution.py</code> holding each check as a test, and a README. It opens in the workspace, where you can set breakpoints, step through, and run <code>pytest</code>.</p>
+    <p><code>pytest</code> gives the verdict <span className="ui">Check</span> gives. The project carries the lesson checker itself as <code>lesson_checks.py</code>, and <code>conftest.py</code> runs <code>solution.py</code> once per test run, keeping what it prints in <code>_stdout</code>. Each check then runs in its namespace, in the lesson&apos;s order, and a failing assert gets the same explanation as in the lesson. If <code>solution.py</code> raises while it loads, every test reports that error, with its traceback in <code>solution.py</code>.</p>
 
     <h2 id="progress">Progress</h2>
     <p>A lesson is done when every check passes. Progress and your code for each lesson are kept on the device, so you can leave a lesson and come back to it. Nothing is sent anywhere.</p>

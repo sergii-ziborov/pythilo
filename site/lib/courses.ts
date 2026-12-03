@@ -6,8 +6,16 @@ export type Check = { name: string; code: string };
 export type Lesson = {
   id: string; title: string; level?: string; minutes?: number; sections: Section[]; task: string; starter: string; solution: string;
   checks: Check[]; hints: string[]; explanation: string; imports: string[]; packages: string[]; missing: string[];
+  /** Raised when the task changes enough that a solution to the earlier version may fail. Absent means 1. */
+  revision?: number;
 };
-export type Course = { id: string; title: string; summary: string; kind: string; order: number; lessons: Lesson[] };
+export type Course = {
+  id: string; title: string; summary: string; kind: string; order: number; lessons: Lesson[];
+  /** Beginner, Intermediate or Advanced. Interview practice has a level per task instead. */
+  level?: string;
+  /** Ids of the courses whose content this one assumes. Empty: no programming experience needed. */
+  prerequisites: string[];
+};
 
 /** Built by scripts/prepare-assets.mjs from Pythilo/Resources/Courses at build time. */
 export const courses = snapshot.courses as Course[];

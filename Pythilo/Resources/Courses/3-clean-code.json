@@ -3,6 +3,10 @@
   "title": "Clean code in Python",
   "summary": "Names, small functions, guard clauses, value objects and clear errors: refactor working code so others can read and change it.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "foundations"
+  ],
   "lessons": [
     {
       "id": "names-that-say-what-they-mean",

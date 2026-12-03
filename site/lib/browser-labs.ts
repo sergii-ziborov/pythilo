@@ -1,4 +1,5 @@
 import snapshot from '../content/labs.json' with { type: 'json' };
+import type { LessonLabLink } from './lab-handoff.ts';
 
 export type BrowserLab = {
   id: string; title: string; summary: string; section: string; idea: string;
@@ -12,6 +13,11 @@ export const browserLabs = allLabs.filter(lab => lab.runtime !== 'pytorch');
 export const labTopics = snapshot.topics;
 export const labTopicAssignments: Record<string, string> = snapshot.assignments;
 export const labSources: Record<string,string> = snapshot.sources;
+
+/** Every lesson and Lab link, from labcode/lesson-links.json: the file the app reads too. */
+export const lessonLabLinks = snapshot.lessonLinks.links as LessonLabLink[];
+export const lessonLinkHeader: string[] = snapshot.lessonLinks.header;
+export const lessonLabLink = (lesson: string, lab: string) => lessonLabLinks.find(link => link.lesson === lesson && link.lab === lab);
 export type LabPanel = { type: string; title?: string; grid?: string[][]; cells?: string[]; pairs?: [string,string][]; series?: { name: string; points: [number,number][] }[]; points?: [number,number,number][]; lines?: [number,number,number,number][] };
 export type LabFrame = { note: string; line: number | null; code: string; context: string; panels: LabPanel[] };
 export type LabResult = { correct: boolean; message: string; truncated: boolean; checks: {name: string; ok: boolean; message: string}[]; frames: LabFrame[] };

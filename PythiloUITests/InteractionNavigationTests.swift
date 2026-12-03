@@ -274,7 +274,9 @@ final class InteractionNavigationTests: XCTestCase {
         let app = launch(["-tab", "learn", "-openCourse", "foundations"])
         XCTAssertTrue(app.buttons["download-pack-course-foundations"].waitForExistence(timeout: 30))
         drag(app, from: CGVector(dx: 0.005, dy: 0.45), to: CGVector(dx: 0.85, dy: 0.45))
-        XCTAssertTrue(app.buttons["learn-continue"].waitForExistence(timeout: 5))
+        // Learn opens with Continue once a lesson was opened, and with the two ways in before that.
+        let learnStart = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["learn-continue", "learn-entrance-experienced"])).firstMatch
+        XCTAssertTrue(learnStart.waitForExistence(timeout: 5))
         app.terminate()
         app.launchArguments = ["-tab", "labs", "-openLab", "rocauc"]
         app.launch()

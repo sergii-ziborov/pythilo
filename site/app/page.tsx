@@ -36,6 +36,7 @@ export default function Home() {
   const lessons = path.reduce((sum, course) => sum + course.lessons.length, 0);
   const tasks = courses.filter(course => course.kind === "interview").reduce((sum, course) => sum + course.lessons.length, 0);
   const first = courses[0], lesson = first?.lessons[0];
+  const algorithms = courses.find(course => course.id === "algorithms");
   return <>
     <SiteHeader />
     <HomeJsonLd />
@@ -117,7 +118,7 @@ export default function Home() {
             <li>Every check runs your code on the device. When one fails it says what came back and what was expected.</li>
             <li>On a phone, reading and coding take turns on the whole screen. On an iPad they sit side by side.</li>
             <li><span className="ui">Debug in a project</span> turns a lesson into a project with tests, so you can step through it like any other code.</li>
-            <li><strong>Algorithms and data structures</strong>: 32 lessons from binary search and sorting to heaps, tries, union-find, BFS, Dijkstra, dynamic programming, N-Queens and KMP, each linked to the Lab that traces it.</li>
+            <li><strong>{algorithms?.title ?? "Algorithms and data structures"}</strong>: {algorithms?.lessons.length} lessons from binary search and sorting to heaps, tries, union-find, BFS, Dijkstra, dynamic programming, N-Queens and KMP, each linked to the Lab that traces it.</li>
           </ul>
           <Link href="/guide/learn/" className="arrow-link">Courses, checks and interview practice</Link>
         </div>

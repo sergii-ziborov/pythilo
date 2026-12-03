@@ -3,6 +3,10 @@
   "title": "ML: statistical evaluation",
   "summary": "Twelve executable studies of group/time splits, ranking metrics, calibration, confidence intervals, paired experiments, multiple comparisons, out-of-fold predictions and nested selection. Assumptions and failure cases accompany the arithmetic.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ml-evaluation"
+  ],
   "lessons": [
     {
       "id": "stat-group-folds",

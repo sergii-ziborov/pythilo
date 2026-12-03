@@ -3,6 +3,11 @@
   "title": "ML systems: experiments, training and rollout projects",
   "summary": "Twelve runnable ML systems lessons: stable metrics, calibration, independent-group uncertainty and six projects that actually train models, audit held-out boundaries and track rollout evidence.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ml-statistics",
+    "ml-production"
+  ],
   "lessons": [
     {
       "id": "systems-multiclassloss",

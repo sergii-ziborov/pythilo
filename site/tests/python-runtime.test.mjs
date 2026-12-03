@@ -125,12 +125,12 @@ test("lesson checks register their module and restore module/path state on succe
 });
 
 test("course content is built from the app's files, and lessons needing missing packages say so", () => {
-  assert.deepEqual(courses.map(course => course.id), ["foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "web", "data", "math", "ml", "llm", "ai", "interview", "algorithm-patterns", "data-practice", "reliable-python", "ml-practice", "ml-evaluation", "ai-building-blocks", "pydantic", "fastapi-httpx", "testing-practice", "data-formats", "python-runtime", "python-systems", "ml-statistics", "ml-production", "ai-production", "deep-learning-practice", "senior-projects", "ml-systems", "ai-systems", "pytorch-training", "transformer-engineering", "finetuning-projects", "robust-ml-engineering", "alignment-engineering", "algorithms", "sqlite"]);
+  assert.deepEqual(courses.map(course => course.id), ["foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "web", "data", "math", "ml", "llm", "ai", "interview", "algorithm-patterns", "data-practice", "reliable-python", "ml-practice", "ml-evaluation", "ai-building-blocks", "pydantic", "fastapi-httpx", "testing-practice", "data-formats", "python-runtime", "python-systems", "ml-statistics", "ml-production", "ai-production", "deep-learning-practice", "senior-projects", "ml-systems", "ai-systems", "pytorch-training", "transformer-engineering", "finetuning-projects", "robust-ml-engineering", "alignment-engineering", "algorithms", "sqlite", "first-steps"]);
   const all = courses.flatMap(course => course.lessons);
   assert.ok(all.every(lesson => lesson.sections[0].chip === "Idea" && lesson.checks.length && lesson.starter));
   const lessonsOf = id => courses.find(course => course.id === id).lessons;
   // The Python courses run in the browser; torch lessons send the learner to the app.
-  assert.deepEqual(["foundations", "deeper", "clean-code"].flatMap(id => lessonsOf(id)).filter(lesson => lesson.missing.length).map(lesson => lesson.id), []);
+  assert.deepEqual(["first-steps", "foundations", "deeper", "clean-code"].flatMap(id => lessonsOf(id)).filter(lesson => lesson.missing.length).map(lesson => lesson.id), []);
   assert.ok(lessonsOf("ml").every(lesson => lesson.missing.includes("torch")));
   assert.ok(all.filter(lesson => lesson.missing.length).every(lesson => lesson.missing.every(name => typeof name === "string" && name)));
   assert.ok(all.find(lesson => lesson.id === "flask-routes").missing.includes("flask"));
@@ -221,7 +221,7 @@ test("every browser-compatible reading example in all courses runs independently
     checked++;
   }
   assert.deepEqual(failures, []);
-  assert.equal(checked + unavailable, 647);
+  assert.equal(checked + unavailable, 656);
   assert.ok(checked > 400);
   console.log(`Reading examples verified in browser: ${checked}; app-only: ${unavailable}`);
 });

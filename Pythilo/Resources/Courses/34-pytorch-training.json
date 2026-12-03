@@ -3,6 +3,10 @@
   "title": "PyTorch: training systems",
   "summary": "Real PyTorch CPU tensor operations, independent checks and three composed projects. Run in Pythilo; no external weights, GPU or service required.",
   "kind": "path",
+  "level": "Advanced",
+  "prerequisites": [
+    "ml"
+  ],
   "lessons": [
     {
       "id": "pt-torchclip",

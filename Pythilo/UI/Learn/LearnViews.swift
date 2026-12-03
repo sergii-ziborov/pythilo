@@ -51,7 +51,7 @@ enum LearnTrack: String, CaseIterable, Identifiable {
     }
 
     private static let courses: [LearnTrack: [String]] = [
-        .python: ["foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"],
+        .python: ["first-steps", "foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"],
         .web: ["web", "data", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"],
         .ml: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "robust-ml-engineering"],
         .ai: ["llm", "ai", "ai-building-blocks", "ai-production", "ai-systems", "transformer-engineering", "finetuning-projects", "alignment-engineering"],
@@ -94,7 +94,10 @@ struct LearnView: View {
                     if !query.isEmpty {
                         searchResults
                     } else {
-                        if let (course, lesson) = library.nextLesson, !hidden.courses.contains(course.id) {
+                        // Before anything is started there is no single right first lesson: offer both ways in.
+                        if !library.hasStarted {
+                            StartChoices()
+                        } else if let (course, lesson) = library.nextLesson, !hidden.courses.contains(course.id) {
                             NavigationLink(value: LessonRoute(course: course, lesson: lesson)) {
                                 ContinueCard(course: course, lesson: lesson)
                             }
@@ -368,6 +371,9 @@ struct LessonRoute: Hashable {
 }
 
 extension CourseLibrary {
+    /// Whether any lesson was opened or passed. Until then Learn offers both ways in.
+    var hasStarted: Bool { lastLessonID != nil || !completed.isEmpty }
+
     /// Where to pick up: the lesson you left unfinished, or the one after it.
     var nextLesson: (Course, Lesson)? {
         if let (course, lesson) = lastLesson {
@@ -487,7 +493,7 @@ private struct PathRow: View {
         let done = library.completedCount(course)
         let total = course.lessons.count
         let finished = done == total && total > 0
-        let current = !finished && (done > 0 || library.nextLesson?.0.id == course.id)
+        let current = !finished && (done > 0 || (library.hasStarted && library.nextLesson?.0.id == course.id))
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
                 ZStack {
@@ -523,7 +529,7 @@ private struct PathRow: View {
                             .padding(.vertical, 2)
                             .background(tint, in: Capsule())
                     }
-                    Text(finished ? "Done · \(total) lessons" : "\(total) lessons · \(duration(library.minutes(course)))\(done > 0 ? " · \(done) done" : "")")
+                    Text(finished ? "Done · \(total) lessons" : "\(course.level.map { "\($0) · " } ?? "")\(total) lessons · \(duration(library.minutes(course)))\(done > 0 ? " · \(done) done" : "")")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(finished ? AppTheme.mint : current ? tint : AppTheme.muted)
                     if offline {
@@ -588,6 +594,171 @@ private struct PracticeCard: View {
     }
 }
 
+// MARK: - Where to start
+
+/// The two ways into Learn. Each opens its course, which shows its level, what it
+/// assumes and where it runs before the first lesson.
+enum LearnEntrance: String, CaseIterable, Identifiable {
+    case new, experienced
+
+    var id: String { rawValue }
+
+    /// The course this way in leads to.
+    var courseID: String {
+        switch self {
+        case .new: "first-steps"
+        case .experienced: "foundations"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .new: "I'm new to programming"
+        case .experienced: "I already program and I'm learning Python"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .new: "figure.walk"
+        case .experienced: "chevron.left.forwardslash.chevron.right"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .new: AppTheme.mint
+        case .experienced: AppTheme.blue
+        }
+    }
+}
+
+private struct EntranceChoice: Identifiable {
+    let entrance: LearnEntrance
+    let course: Course
+    var id: String { entrance.id }
+}
+
+/// Shown until a first lesson is opened: both ways in, side by side in importance.
+private struct StartChoices: View {
+    @State private var library = CourseLibrary.shared
+
+    var body: some View {
+        let choices = LearnEntrance.allCases.compactMap { entrance in
+            library.courses.first { $0.id == entrance.courseID }.map { EntranceChoice(entrance: entrance, course: $0) }
+        }
+        if !choices.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("WHERE TO START").sectionLabel()
+                ForEach(choices) { choice in
+                    NavigationLink(value: choice.course) {
+                        EntranceCard(entrance: choice.entrance, course: choice.course)
+                    }
+                    .buttonStyle(.app)
+                    .accessibilityIdentifier("learn-entrance-\(choice.entrance.rawValue)")
+                }
+            }
+        }
+    }
+}
+
+private struct EntranceCard: View {
+    let entrance: LearnEntrance
+    let course: Course
+    @State private var library = CourseLibrary.shared
+    @State private var store = ContentStore.shared
+
+    var body: some View {
+        let facts = [course.level, "\(course.lessons.count) lessons", duration(library.minutes(course))].compactMap { $0 }
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: entrance.systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(entrance.tint)
+                .frame(width: 42, height: 42)
+                .background(entrance.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entrance.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(AppTheme.primary)
+                    .multilineTextAlignment(.leading)
+                Text("\(course.title) · \(facts.joined(separator: " · "))")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(AppTheme.secondary)
+                    .multilineTextAlignment(.leading)
+                Group {
+                    if let assumes = course.assumptions(in: library) { Text(assumes) }
+                    Text(course.whereItRuns(in: store))
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(AppTheme.muted)
+                .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.muted)
+                .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panelCard(cornerRadius: 18)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Who a course is for and what it needs, shown above its lessons: the level and
+/// prerequisites from the course file, and what its download brings.
+private struct CourseAbout: View {
+    let course: Course
+    @State private var library = CourseLibrary.shared
+    @State private var store = ContentStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let level = course.level { fact(level, systemImage: "chart.bar") }
+            if let assumes = course.assumptions(in: library) { fact(assumes, systemImage: "books.vertical") }
+            fact(course.whereItRuns(in: store), systemImage: "iphone")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("course-about")
+    }
+
+    private func fact(_ text: String, systemImage: String) -> some View {
+        Label {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(AppTheme.muted)
+        }
+        .font(.system(size: 13.5))
+        .foregroundStyle(AppTheme.secondary)
+    }
+}
+
+extension Course {
+    /// What the course assumes you know, from its prerequisites. Nil when the course does not say.
+    @MainActor func assumptions(in library: CourseLibrary) -> String? {
+        guard let prerequisites else { return nil }
+        if prerequisites.isEmpty { return "No programming experience needed" }
+        let titles = prerequisites.map { id in library.courses.first { $0.id == id }?.title ?? id }
+        return "Assumes what \(spokenList(titles)) \(titles.count == 1 ? "covers" : "cover")"
+    }
+
+    /// Where its code runs in the app, and the packages and data its download brings.
+    @MainActor func whereItRuns(in store: ContentStore) -> String {
+        let needs = store.catalog.closure("course-\(id)").filter { $0.kind != "course" }.map(\.title)
+        return needs.isEmpty ? "Runs on this device. No extra packages needed"
+            : "Runs on this device. Also downloads \(spokenList(needs))"
+    }
+}
+
+/// "A", "A and B", "A, B and C".
+private func spokenList(_ items: [String]) -> String {
+    guard let last = items.last, items.count > 1 else { return items.first ?? "" }
+    return items.dropLast().joined(separator: ", ") + " and " + last
+}
+
 // MARK: - Course
 
 struct CourseView: View {
@@ -610,6 +781,7 @@ struct CourseView: View {
                         .font(.system(size: 15.5))
                         .foregroundStyle(AppTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    CourseAbout(course: course).padding(.top, 14)
                     HStack(spacing: 16) {
                         stat("\(course.lessons.count)", isInterview ? "tasks" : "lessons")
                         stat(duration(library.minutes(course)), "in total")
@@ -834,6 +1006,8 @@ struct LessonView: View {
             if let resolved = library.courses.first(where: { $0.id == course.id }),
                let current = resolved.lessons.first(where: { $0.id == lesson.id }) {
                 InstalledLessonView(course: resolved, lesson: current, onOpenProject: onOpenProject, onNext: onNext)
+                    // A course update that changes the task opens the lesson afresh, moving earlier code aside.
+                    .id(current.currentRevision)
             }
         }.navigationTitle(lesson.title)
     }
@@ -859,10 +1033,18 @@ private struct InstalledLessonView: View {
     @State private var failure: String?
     @State private var started = Date()
     @State private var bridge = EditorKeyboardBridge()
+    /// The code the results shown ran on.
+    @State private var checkedCode: String?
+    /// Code kept from earlier versions of the lesson.
+    @State private var keptDrafts: [KeptDraft] = []
+    @State private var showsKeptNotice = false
+    @State private var hidesChangeNotice = false
+    @State private var showsEarlierCode = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
 
     private let session = RunSession.shared
+    private var drafts: LessonDraftStore { .standard }
     private var isInterview: Bool { course.kind == "interview" }
     private var isDone: Bool { library.completed.contains(lesson.id) }
     private var nextLesson: Lesson? { onNext == nil ? nil : library.next(after: lesson, in: course) }
@@ -870,6 +1052,10 @@ private struct InstalledLessonView: View {
     private var sections: [LessonOutline.Section] { LessonOutline.sections(of: lesson) }
     private var passed: Int { results.filter(\.ok).count }
     private var allPassed: Bool { !results.isEmpty && passed == results.count }
+    /// The results shown ran on code since changed in the editor.
+    private var resultsAreStale: Bool { (!results.isEmpty || reportError != nil) && checkedCode != nil && checkedCode != code }
+    private var passedEarlier: Bool { library.passedEarlierVersion(lesson) }
+    private var checkAgainTitle: String { isInterview ? "Test again" : "Check again" }
     private var isWide: Bool { sizeClass == .regular }
     private var index: Int { (course.lessons.firstIndex(of: lesson) ?? 0) + 1 }
 
@@ -924,6 +1110,11 @@ private struct InstalledLessonView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
+        .sheet(isPresented: $showsEarlierCode) {
+            EarlierCodeSheet(drafts: keptDrafts, currentRevision: lesson.currentRevision, editorCode: code, starter: lesson.starter, onPutBack: putBack)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .onAppear(perform: load)
         .onDisappear(perform: saveDraft)
@@ -1001,6 +1192,7 @@ private struct InstalledLessonView: View {
                         }
                         .buttonStyle(.app)
                         .accessibilityIdentifier("lesson-lab-\(lab.id)")
+                        LessonLabTryLink(lab: lab, lesson: lesson, code: code)
                     }
                     ForEach(sections) { section in
                         VStack(alignment: .leading, spacing: 10) {
@@ -1048,7 +1240,11 @@ private struct InstalledLessonView: View {
                 Image(systemName: "checklist").foregroundStyle(AppTheme.amber)
                 Text(isInterview ? "Task" : "Your task").font(.system(size: 18, weight: .bold))
                 Spacer()
-                if library.completed.contains(lesson.id) {
+                if passedEarlier {
+                    Label("Passed an earlier version", systemImage: "checkmark.circle")
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppTheme.amber)
+                        .accessibilityIdentifier("lesson-passed-earlier")
+                } else if library.completed.contains(lesson.id) {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppTheme.mint)
                 }
@@ -1060,10 +1256,22 @@ private struct InstalledLessonView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: result == nil ? "circle" : result!.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .font(.system(size: 13))
-                            .foregroundStyle(result == nil ? AppTheme.muted : result!.ok ? AppTheme.mint : AppTheme.coral)
+                            .foregroundStyle(result == nil || resultsAreStale ? AppTheme.muted : result!.ok ? AppTheme.mint : AppTheme.coral)
                         Text(check.name).font(.system(size: 14)).foregroundStyle(AppTheme.secondary)
                     }
                 }
+            }
+            if resultsAreStale {
+                StaleResultsNote(checkTitle: checkAgainTitle, onCheck: check)
+            }
+            if !keptDrafts.isEmpty {
+                Button { showsEarlierCode = true } label: {
+                    Label("Your earlier code", systemImage: "clock.arrow.circlepath")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppTheme.blue)
+                }
+                .buttonStyle(.app)
+                .accessibilityIdentifier("lesson-earlier-code")
             }
             if !isWide {
                 Button {
@@ -1091,6 +1299,12 @@ private struct InstalledLessonView: View {
     private var coder: some View {
         VStack(spacing: 0) {
             taskStrip
+            if !hidesChangeNotice, showsKeptNotice || passedEarlier {
+                LessonChangeNotice(
+                    keptEarlier: showsKeptNotice, passedEarlier: passedEarlier, checkTitle: checkAgainTitle,
+                    onViewEarlier: { showsEarlierCode = true }, onCheck: check, onHide: { hidesChangeNotice = true }
+                )
+            }
             if hintsShown > 0, let hint = lesson.hints.prefix(hintsShown).last {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "lightbulb.fill").foregroundStyle(AppTheme.amber)
@@ -1137,7 +1351,8 @@ private struct InstalledLessonView: View {
                     if !results.isEmpty {
                         Text("\(passed)/\(results.count)")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(allPassed ? AppTheme.mint : AppTheme.coral)
+                            .foregroundStyle(resultsAreStale ? AppTheme.muted : allPassed ? AppTheme.mint : AppTheme.coral)
+                            .accessibilityLabel(resultsAreStale ? "\(passed) of \(results.count) checks passed on earlier code" : "\(passed) of \(results.count) checks passed")
                     }
                     Image(systemName: showTask ? "chevron.up" : "chevron.down")
                         .font(.system(size: 12, weight: .bold)).foregroundStyle(AppTheme.muted)
@@ -1349,6 +1564,9 @@ private struct InstalledLessonView: View {
 
     @ViewBuilder
     private var checkSummary: some View {
+        if resultsAreStale, !session.isBusy {
+            StaleResultsNote(checkTitle: checkAgainTitle, onCheck: check)
+        }
         if let reportError {
             Text(reportError).font(.system(size: 13.5, design: .monospaced)).foregroundStyle(AppTheme.coralInk)
         }
@@ -1394,6 +1612,7 @@ private struct InstalledLessonView: View {
             }
         }
         .panelCard()
+        .opacity(resultsAreStale ? 0.6 : 1)
         if allPassed {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Why this works").font(.system(size: 15, weight: .bold))
@@ -1441,8 +1660,18 @@ private struct InstalledLessonView: View {
 
     private func load() {
         library.markOpened(lesson)
-        let draft = CourseLibrary.draftURL(lesson)
-        code = (try? String(contentsOf: draft, encoding: .utf8)) ?? lesson.starter
+        // Code written for an earlier version of the task is moved aside, never checked against this one.
+        let opened = drafts.open(lesson)
+        code = opened.code ?? lesson.starter
+        keptDrafts = drafts.keptDrafts(lesson.id)
+        var changedNow = false
+        switch opened.migration {
+        case .none: break
+        case .moved: changedNow = true
+        case .failed(let draft): keptDrafts.insert(draft, at: 0); changedNow = true
+        }
+        // Until the learner starts on the new version. The task card keeps a way to the code after that.
+        showsKeptNotice = changedNow || (code == lesson.starter && keptDrafts.contains { $0.revision < lesson.currentRevision })
         session.onCustom = nil
         if isInterview, !isWide { mode = .code }
         #if DEBUG
@@ -1454,9 +1683,23 @@ private struct InstalledLessonView: View {
         #endif
     }
 
-    private func saveDraft() {
-        guard !code.isEmpty else { return }
-        try? code.write(to: CourseLibrary.draftURL(lesson), atomically: true, encoding: .utf8)
+    private func saveDraft() { _ = storeDraft() }
+
+    /// False when the code could not be saved, so the draft file does not hold it.
+    private func storeDraft() -> Bool {
+        guard !code.isEmpty else { return true }
+        return drafts.save(code, for: lesson)
+    }
+
+    /// Puts kept code back in the editor. Code of the learner's own there is kept first.
+    private func putBack(_ draft: KeptDraft) -> Bool {
+        if !code.isEmpty, code != lesson.starter, code != draft.code {
+            guard (try? drafts.keep(code, lessonID: lesson.id, revision: lesson.currentRevision)) != nil else { return false }
+        }
+        code = draft.code
+        keptDrafts = drafts.keptDrafts(lesson.id)
+        showsKeptNotice = false
+        return true
     }
 
     private func run() {
@@ -1486,17 +1729,24 @@ private struct InstalledLessonView: View {
 
     private func check() {
         guard !session.isBusy else { return }
-        saveDraft()
+        let saved = storeDraft(), checked = code
         bridge.dismissKeyboard()
         results = []
         reportError = nil
+        checkedCode = nil
         session.clearOutput()
         reportKind = .check
+        guard saved else {
+            reportError = "Your code could not be saved, so it was not checked."
+            checkedCode = checked
+            return
+        }
         let url = CourseLibrary.draftURL(lesson)
         session.onCustom = { [lesson] kind, data in
             guard kind == "lesson_result", let report = try? JSONDecoder().decode(LessonReport.self, from: data) else { return }
             results = report.results
             reportError = report.error
+            checkedCode = checked
             if !report.results.isEmpty, report.results.allSatisfy(\.ok) {
                 CourseLibrary.shared.markCompleted(lesson)
             }
@@ -1526,21 +1776,18 @@ private struct InstalledLessonView: View {
             } catch { failure = error.localizedDescription }
             return
         }
-        let tests = lesson.checks.enumerated().map { index, check in
-            let body = check.code.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
-            return "def test_\(index + 1)():\n    # \(check.name)\n\(body)\n"
-        }.joined(separator: "\n\n")
+        // The checks run as Check runs them: solution.py once, its output in
+        // _stdout, each check in its namespace, by the lesson checker itself.
+        guard let checker = LessonExport.bundledChecker else {
+            failure = "The lesson checker is missing from the app, so the checks cannot be copied."
+            return
+        }
         let template = ProjectTemplate(
             id: "lesson",
             title: lesson.title,
             summary: "",
             systemImage: "book",
-            files: [
-                "solution.py": code,
-                "test_solution.py": "from solution import *\n\n_stdout = \"\"\n\n\n\(tests)",
-                "README.md": "# \(lesson.title)\n\n\(lesson.task)\n\nRun `pytest` in the Terminal.\n",
-                ".gitignore": ".pythilo/\n__pycache__/\n",
-            ]
+            files: LessonExport.files(lesson: lesson, code: code, checker: checker)
         )
         do {
             reportKind = nil

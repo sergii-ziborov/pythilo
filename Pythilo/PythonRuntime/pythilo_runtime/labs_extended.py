@@ -79,7 +79,9 @@ CASES = {
   ('equal is not warmer', ([5,5,6],), [2,1,0]), ('empty and decreasing', ([],), [])]),
  'topological': ('task_order', [
   ('dependency order', ({'ship':[],'build':['ship'],'test':['ship'],'parse':['build','test']},), topo_check),
-  ('cycle', ({'a':['b'],'b':['a']},), None), ('empty graph', ({},), [])]),
+  ('cycle', ({'a':['b'],'b':['a']},), None), ('empty graph', ({},), []),
+  ('chain', ({'fetch':['build'],'build':['test'],'test':[]},), topo_check),
+  ('disconnected graph', ({'a':['b'],'b':[],'x':['y'],'y':[],'solo':[]},), topo_check)]),
  'knapsack': ('pack', [
   ('best combination', ([(2,3),(3,4),(4,5)],5), 7),
   ('take each item once', ([(2,3)],4), 3), ('zero capacity', ([(1,9)],0), 0), ('no items', ([],4),0)]),

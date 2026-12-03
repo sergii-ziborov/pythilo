@@ -3,6 +3,11 @@
   "title": "Testing real Python components",
   "summary": "Ten practical lessons on numerical assertions, exception contracts, signature-aware mocks, async dependencies and real pytest suites with fixtures and captured logs.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "testing",
+    "async"
+  ],
   "lessons": [
     {
       "id": "test-approx",

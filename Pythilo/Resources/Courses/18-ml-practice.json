@@ -3,6 +3,10 @@
   "title": "Machine learning in practice",
   "summary": "Fit preprocessing without leakage, interpret metrics, implement neighbours and regression, score splits and stop training.",
   "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "math"
+  ],
   "lessons": [
     {
       "id": "fit-standardizer",

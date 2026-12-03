@@ -1085,6 +1085,8 @@ def main():
         "title": "Algorithms and data structures",
         "summary": "Searching, sorting, stacks, trees, heaps, graphs, dynamic programming and backtracking, one idea per lesson, each with a Lab that traces it step by step.",
         "kind": "path",
+        "level": "Intermediate",
+        "prerequisites": ["foundations"],
         "lessons": LESSONS,
     }
     OUT.write_text(json.dumps(course, indent=1, ensure_ascii=False) + "\n")

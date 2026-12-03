@@ -182,4 +182,28 @@ final class LabsTests: XCTestCase {
         try await waitUntil(timeout: 90) { scale != nil && self.session.phase == .idle }
         XCTAssertEqual(scale?.series.map(\.name), ["your Table", "dict"])
     }
+
+    /// "Try my code in the Lab": every lesson's official solution, made into Lab code as the
+    /// app makes it (with the visible adapter where the contracts differ), traces and passes
+    /// its Lab. Through an adapter, the lesson's starter still fails with a readable message.
+    func testLessonCodeRunsInItsLabThroughTheLinks() async throws {
+        let lessons = CourseLibrary.shared.courses.flatMap(\.lessons)
+        var failures: [String] = []
+        for link in LessonLabLinks.all where link.carriesCode {
+            guard let lesson = lessons.first(where: { $0.id == link.lesson }), let variant = link.variant else {
+                failures.append("\(link.id): lesson missing"); continue
+            }
+            let code = LessonLabLinks.labCode(for: link, lessonTitle: lesson.title, code: lesson.solution)
+            let result = try await trace(link.lab, variant, code)
+            if result?.correct != true { failures.append("\(link.id): \(result?.message ?? "no result")") }
+            if (result?.frames.count ?? 0) < 3 { failures.append("\(link.id): only \(result?.frames.count ?? 0) steps") }
+            if link.contract == .adapter {
+                let starter = try await trace(link.lab, variant, LessonLabLinks.labCode(for: link, lessonTitle: lesson.title, code: lesson.starter))
+                if starter?.correct != false || (starter?.message.count ?? 0) < 10 {
+                    failures.append("\(link.id): the starter through the adapter must fail visibly")
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
+    }
 }

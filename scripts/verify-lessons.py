@@ -30,6 +30,7 @@ TORCH_IMPORT_SECONDS = 20
 
 # File stem -> (course id, kind, number of lessons)
 EXPECTED_COURSES = {
+    "41-first-steps": ("first-steps", "path", 8),
     "40-sqlite": ("sqlite", "path", 12),
     "39-algorithms": ("algorithms", "path", 32),
     "37-robust-ml-engineering": ("robust-ml-engineering", "path", 8),
@@ -72,8 +73,17 @@ EXPECTED_COURSES = {
     "14-interview": ("interview", "interview", 100),
 }
 INTERVIEW_LEVELS = {"Easy": 35, "Medium": 45, "Hard": 20}
+# A course says who it is for before anyone starts it. level: one of
+# COURSE_LEVELS (interview practice has a level per task instead).
+# prerequisites: ids of the courses whose content it assumes, in reading order;
+# only a Beginner course may assume nothing.
+ALLOWED_COURSE_FIELDS = {"id", "title", "summary", "kind", "level", "prerequisites", "lessons"}
+COURSE_LEVELS = ("Beginner", "Intermediate", "Advanced")
 REQUIRED_TEXT_FIELDS = ("id", "title", "body", "task", "starter", "solution", "explanation")
-ALLOWED_LESSON_FIELDS = set(REQUIRED_TEXT_FIELDS) | {"level", "minutes", "checks", "hints"}
+# revision: a whole number, 2 or more, given when a lesson's task changed enough
+# that a solution to the earlier version may fail; the app and the site keep
+# the earlier code apart instead of checking it against the new task.
+ALLOWED_LESSON_FIELDS = set(REQUIRED_TEXT_FIELDS) | {"level", "minutes", "checks", "hints", "revision"}
 FORBIDDEN_IMPORTS = {"multiprocessing", "socket", "subprocess"}
 BODY_WORDS = (60, 180)
 BODY_CODE_BLOCKS = (1, 2)
@@ -248,6 +258,8 @@ def static_problems(lesson, kind):
     unknown = set(lesson) - ALLOWED_LESSON_FIELDS
     if unknown:
         problems.append(f"unknown fields {sorted(unknown)}")
+    if "revision" in lesson and (type(lesson["revision"]) is not int or lesson["revision"] < 2):
+        problems.append("revision must be a whole number of 2 or more")
 
     if kind == "interview":
         if lesson.get("level") not in INTERVIEW_LEVELS:
@@ -334,6 +346,63 @@ def static_problems(lesson, kind):
     if EMOJI.search(everything):
         problems.append("contains an emoji")
     return problems, notes
+
+
+PATH_COURSE_IDS = {course_id for course_id, kind, _ in EXPECTED_COURSES.values() if kind == "path"}
+
+
+def course_metadata_problems(course, kind):
+    """The course fields a learner reads before starting: its level and what it assumes."""
+    problems = []
+    unknown = set(course) - ALLOWED_COURSE_FIELDS
+    if unknown:
+        problems.append(f"unknown course fields {sorted(unknown)}")
+    level = course.get("level")
+    if kind == "interview":
+        if "level" in course:
+            problems.append("interview practice has a level per task, not per course")
+    elif level not in COURSE_LEVELS:
+        problems.append(f"course level must be one of {', '.join(COURSE_LEVELS)}, got {level!r}")
+    prerequisites = course.get("prerequisites")
+    if not isinstance(prerequisites, list) or not all(isinstance(item, str) for item in prerequisites):
+        problems.append("prerequisites must be a list of course ids")
+        return problems
+    if len(set(prerequisites)) != len(prerequisites):
+        problems.append("prerequisites name a course twice")
+    for item in prerequisites:
+        if item == course.get("id"):
+            problems.append("a course cannot be its own prerequisite")
+        elif item not in PATH_COURSE_IDS:
+            problems.append(f"prerequisite {item!r} is not a path course")
+    if not prerequisites and level != "Beginner":
+        problems.append("only a Beginner course may have no prerequisites")
+    return problems
+
+
+def prerequisite_cycle(courses):
+    """A list of course ids that lead back to the first one, or None."""
+    graph = {course.get("id"): course.get("prerequisites") or [] for course in courses
+             if isinstance(course.get("prerequisites"), list)}
+    state = {}
+
+    def visit(node, trail):
+        if state.get(node) == "done" or node not in graph:
+            return None
+        if state.get(node) == "open":
+            return trail[trail.index(node):] + [node]
+        state[node] = "open"
+        for item in graph[node]:
+            found = visit(item, trail + [node])
+            if found:
+                return found
+        state[node] = "done"
+        return None
+
+    for node in graph:
+        found = visit(node, [])
+        if found:
+            return found
+    return None
 
 
 def run_source(python, source, checks):
@@ -470,6 +539,8 @@ def main():
             fail(stem, f"id should be {course_id!r}")
         if course.get("kind") != kind:
             fail(stem, f"kind should be {kind!r}")
+        for message in course_metadata_problems(course, kind):
+            fail(stem, message)
         for field in ("title", "summary"):
             if not is_text(course.get(field)):
                 fail(stem, f"missing course field '{field}'")
@@ -516,6 +587,10 @@ def main():
                 fail(where, problem)
             if len(failures) == before:
                 verified += 1
+
+    cycle = prerequisite_cycle([course for _, course in courses])
+    if cycle:
+        fail("prerequisites", f"courses assume each other in a circle: {' -> '.join(cycle)}")
 
     for note in notes:
         print(note)
