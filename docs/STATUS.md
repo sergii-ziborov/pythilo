@@ -1147,7 +1147,7 @@ light and dark appearance. No physical-device run.
 (`docs/app-store/testflight-37.json`). App Review still holds 1.2 with build 36
 (`WAITING_FOR_REVIEW`); build 37 was not swapped in.
 
-## Readable numbers in Lab traces — 1.2 (38), 3 December 2026
+## Readable numbers in Lab traces — 1.3 (38), 3 December 2026
 
 Feedback on build 37 (screenshot of *Project: audit ERM and Group DRO*): float tensors
 shown as arrays overlapped one another, and the evaluation table showed 16-digit floats
@@ -1170,3 +1170,11 @@ traces the ERM/Group DRO project natively, finds no number cut with "…" and th
 tensor as rounded values; `testSeniorPreferenceProjectRunsAndLinksToItsLesson`,
 `ButtonHitTargetTests` (7), `LabsTests` (the 40 PyTorch labs' answers and checks, every
 answer and starter), `LabGuideCoverageTests` and the hashing and DP lab tests pass.
+
+App Review approved 1.2 (36) overnight and, as chosen, released it: 1.2 is
+`READY_FOR_SALE`, so App Store Connect closed the 1.2 train and refused 1.2 (38). The app is
+now **1.3** in `project.yml`; 1.3 (38) archives from `b0d03be` plus the version bump and
+carries the SQLite table tools of build 37 and the Lab number fix. The home page's
+structured data says `softwareVersion` 1.2 (live after the next site deploy).
+1.3 (38) is `VALID` and `IN_BETA_TESTING` for the internal group with en-US and ru notes
+(`docs/app-store/testflight-38.json`).
