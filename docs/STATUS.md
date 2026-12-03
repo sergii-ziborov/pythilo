@@ -1146,3 +1146,27 @@ light and dark appearance. No physical-device run.
 `IN_BETA_TESTING` for the internal group with en-US and ru notes
 (`docs/app-store/testflight-37.json`). App Review still holds 1.2 with build 36
 (`WAITING_FOR_REVIEW`); build 37 was not swapped in.
+
+## Readable numbers in Lab traces — 1.2 (38), 3 December 2026
+
+Feedback on build 37 (screenshot of *Project: audit ERM and Group DRO*): float tensors
+shown as arrays overlapped one another, and the evaluation table showed 16-digit floats
+that pushed its names onto two lines.
+
+- **Engine** (`labs_engine.compact`): a float keeps its repr when that fits the panel and
+  otherwise loses significant digits instead of being cut with "…": `0.2111234` reads
+  `0.2111` in an array cell, `0.3391278088092804` reads `0.339128` in a variables table,
+  and lists of floats are rounded the same way. Strings and integers are unchanged. No
+  Lab teaches float output itself, so rounding loses nothing a lesson relies on.
+- **Array panel** (`LabPanels.swift`): short values keep the shared narrow cells that
+  line patterns up; values longer than three characters get cells as wide as the text
+  at 12 points, and a row too wide for the screen scrolls sideways instead of overlapping.
+- **Plots** label their axes with a decimal point whatever the region (the phone showed
+  `0,5` next to Python's `0.5`); variables tables keep their names on one line where
+  they fit.
+
+Verified on the iOS Simulator: `LabsNavigationTests/testRobustProjectShowsReadableNumbers`
+traces the ERM/Group DRO project natively, finds no number cut with "…" and the Q
+tensor as rounded values; `testSeniorPreferenceProjectRunsAndLinksToItsLesson`,
+`ButtonHitTargetTests` (7), `LabsTests` (the 40 PyTorch labs' answers and checks, every
+answer and starter), `LabGuideCoverageTests` and the hashing and DP lab tests pass.

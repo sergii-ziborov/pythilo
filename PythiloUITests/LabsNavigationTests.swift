@@ -96,6 +96,55 @@ final class LabsNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["lesson-lab-torchpreferenceproject"].waitForExistence(timeout: 10))
     }
 
+    /// Float tensors read as rounded numbers in cells wide enough for them,
+    /// and the evaluation table keeps its names on one line.
+    func testRobustProjectShowsReadableNumbers() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tab", "labs", "-openLab", "torchrobustproject", "-labAnswer", "YES"]
+        app.launch()
+        let trace = app.buttons["lab-trace"]
+        XCTAssertTrue(trace.waitForExistence(timeout: 30))
+        for _ in 0..<10 { if trace.isHittable { break }; app.swipeUp() }
+        tapVisiblePadding(trace, in: app, offset: CGVector(dx: 0.08, dy: 0.8))
+        let passed = app.staticTexts["Every check passed"]
+        let deadline = Date().addingTimeInterval(180)
+        while !passed.exists && Date() < deadline {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)))
+        }
+        XCTAssertTrue(passed.exists)
+        let lastStep = app.buttons["Last step"]
+        for _ in 0..<8 { if lastStep.isHittable { break }; app.swipeUp() }
+        tapVisiblePadding(lastStep, in: app)
+        let evaluation = app.staticTexts["EVALUATION"]
+        for _ in 0..<24 {
+            let y = evaluation.exists ? evaluation.frame.minY : -1
+            if (360...560).contains(y) { break }
+            let down = y < 360
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: down ? 0.3 : 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.98, dy: down ? 0.55 : 0.35)))
+        }
+        XCTAssertTrue(evaluation.exists)
+        // An array panel's label is its cells; a float is rounded, never cut.
+        let cut = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "…"))
+            .allElementsBoundByIndex.map(\.label)
+            .filter { $0.range(of: #"^-?[0-9][0-9.]*…"#, options: .regularExpression) != nil }
+        XCTAssertTrue(cut.isEmpty, "numbers cut off with …: \(cut)")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", #"^0\.[0-9]{1,4}, 0\.[0-9]{1,4}, .*"#)).firstMatch.exists, "Q reads as rounded numbers")
+        let numbers = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        numbers.name = "robust-project-numbers"
+        numbers.lifetime = .keepAlways
+        add(numbers)
+        app.swipeUp()
+        let table = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        table.name = "robust-project-evaluation"
+        table.lifetime = .keepAlways
+        add(table)
+    }
+
     func testTinyTransformerRunsInTheAppAndLinksToItsLesson() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

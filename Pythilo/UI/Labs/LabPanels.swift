@@ -178,18 +178,40 @@ struct LabPanelView: View {
     }
 }
 
-/// Boxes in a row with pointer names underneath.
+/// Boxes in a row with pointer names underneath. Short values share narrow
+/// cells so a pattern lines up under its text; longer ones, such as rounded
+/// floats, get cells wide enough to read, and the row scrolls if it must.
 private struct LabArrayView: View {
     let panel: LabPanel
     let columns: Int
+
+    /// Monospaced 12-point semibold, as the cells draw anything longer than three characters.
+    private static let characterWidth: CGFloat = 7.4
 
     var body: some View {
         let cells = panel.cells ?? []
         let pointers = panel.pointers ?? []
         let rows = pointers.isEmpty ? 0 : Dictionary(grouping: pointers, by: { $0.index ?? -2 }).values.map(\.count).max() ?? 0
+        let longest = cells.map(\.count).max() ?? 0
+        let needed = longest > 3 ? CGFloat(longest) * Self.characterWidth + 14 : 0
+        let count = max(1, columns)
+        let height: CGFloat = 34 + 16 + CGFloat(rows) * 13 + (rows > 0 ? 8 : 0)
+        GeometryReader { proxy in
+            let fitted = min(40, proxy.size.width / CGFloat(count))
+            let width = max(fitted, needed)
+            let total = max(proxy.size.width, width * CGFloat(count))
+            ScrollView(.horizontal, showsIndicators: false) {
+                canvas(cells: cells, pointers: pointers, width: width, count: count)
+                    .frame(width: total, height: height)
+            }
+            .scrollDisabled(total <= proxy.size.width + 0.5)
+        }
+        .frame(height: height)
+        .accessibilityLabel(cells.joined(separator: ", "))
+    }
+
+    private func canvas(cells: [String], pointers: [LabPointer], width: CGFloat, count: Int) -> some View {
         Canvas { context, size in
-            let count = max(1, columns)
-            let width = min(40, size.width / CGFloat(count))
             let left = (size.width - width * CGFloat(count)) / 2 + width * CGFloat(panel.offset ?? 0)
             let height: CGFloat = min(34, width * 1.15 + 6)
             if let window = panel.window, window.count == 2, window[0] <= window[1] {
@@ -200,7 +222,7 @@ private struct LabArrayView: View {
                 let role = panel.roles?[safe: index] ?? ""
                 let rect = CGRect(x: left + width * CGFloat(index) + 1.5, y: 1.5, width: width - 3, height: height)
                 context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(LabRole.fill(role)))
-                let font = Font.system(size: value.count > 3 ? 10 : width < 24 ? 11 : 14, weight: .semibold, design: .monospaced)
+                let font = Font.system(size: value.count > 3 ? 12 : width < 24 ? 11 : 14, weight: .semibold, design: .monospaced)
                 context.draw(Text(value).font(font).foregroundStyle(LabRole.ink(role)), at: CGPoint(x: rect.midX, y: rect.midY))
                 if (panel.offset ?? 0) == 0, width >= 16 {
                     context.draw(Text("\(index)").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(AppTheme.muted), at: CGPoint(x: rect.midX, y: height + 9))
@@ -216,8 +238,6 @@ private struct LabArrayView: View {
                 context.draw(Text("▲ " + pointer.name).font(.system(size: 10.5, weight: .bold, design: .monospaced)).foregroundStyle(pointer.name.hasPrefix("mid") || pointer.name == "m" ? AppTheme.amber : AppTheme.blue), at: CGPoint(x: x, y: y))
             }
         }
-        .frame(height: 34 + 16 + CGFloat(rows) * 13 + (rows > 0 ? 8 : 0))
-        .accessibilityLabel(cells.joined(separator: ", "))
     }
 }
 
@@ -566,7 +586,27 @@ private struct LabPlotView: View {
         }
         .chartForegroundStyleScale(range: [AppTheme.coral, AppTheme.blue, AppTheme.mint])
         .chartLegend(series.count > 1 ? .visible : .hidden)
+        // Numbers as Python prints them, with a point, whatever the region uses.
+        .chartXAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisTick()
+                AxisValueLabel { Text(Self.label(value)) }
+            }
+        }
+        .chartYAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisTick()
+                AxisValueLabel { Text(Self.label(value)) }
+            }
+        }
         .frame(height: 120)
+    }
+
+    private static func label(_ value: AxisValue) -> String {
+        guard let number = value.as(Double.self) else { return "" }
+        return number.formatted(.number.precision(.significantDigits(1...3)).locale(Locale(identifier: "en_US_POSIX")))
     }
 }
 
@@ -577,7 +617,7 @@ private struct LabVarsView: View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
             ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                 GridRow {
-                    Text(pair.first ?? "").foregroundStyle(AppTheme.muted)
+                    Text(pair.first ?? "").foregroundStyle(AppTheme.muted).lineLimit(2).layoutPriority(1)
                     Text(pair.count > 1 ? pair[1] : "").foregroundStyle(AppTheme.primary).lineLimit(2)
                 }
                 .font(.system(size: 12.5, design: .monospaced))

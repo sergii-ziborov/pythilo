@@ -56,12 +56,31 @@ def short(value, limit=28):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def compact(value, limit):
+    """A value short enough for a cell. A float keeps its repr when that fits,
+    and otherwise loses significant digits rather than being cut mid-number:
+    0.2111234 in a 7-character cell reads 0.2111, not 0.2111…"""
+    if isinstance(value, float) and math.isfinite(value):
+        text = repr(value)
+        if len(text) <= limit:
+            return text
+        for digits in (6, 4, 3, 2, 1):
+            text = f"{value:.{digits}g}"
+            if len(text) <= limit:
+                return text
+        return text
+    if isinstance(value, (list, tuple)) and value and all(isinstance(item, float) for item in value):
+        inner = ", ".join(compact(item, 7) for item in value)
+        return short(("[" if isinstance(value, list) else "(") + inner + ("]" if isinstance(value, list) else ")"), limit)
+    return value if isinstance(value, str) and len(value) <= limit else short(value, limit)
+
+
 # Panels. Each is a plain dict the app draws; "roles" colour cells:
 # now (the thing this step touched), done, seen, bad, dim, focus.
 
 
 def array(cells, title=None, roles=None, pointers=None, window=None, caption=None, offset=0):
-    cells = [c if isinstance(c, str) else short(c, 8) for c in cells]
+    cells = [c if isinstance(c, str) else compact(c, 7 if isinstance(c, float) else 8) for c in cells]
     return {
         "type": "array", "title": title, "caption": caption, "cells": cells, "offset": offset,
         "roles": roles or [""] * len(cells),
@@ -77,13 +96,13 @@ def tree(nodes, title=None, binary=False, caption=None):
 
 def grid(cells, roles=None, title=None, caption=None, heat=None):
     """heat: optional rows of 0..1 values that tint cells without a role."""
-    rows = [[c if isinstance(c, str) else short(c, 4) for c in row] for row in cells]
+    rows = [[c if isinstance(c, str) else compact(c, 4) for c in row] for row in cells]
     return {"type": "grid", "title": title, "caption": caption, "grid": rows,
             "gridRoles": roles or [[""] * len(row) for row in rows], "heat": heat}
 
 
 def stack(items, title=None, roles=None, horizontal=False, ends=None, caption=None):
-    items = [i if isinstance(i, str) else short(i, 14) for i in items]
+    items = [i if isinstance(i, str) else compact(i, 14) for i in items]
     return {"type": "stack", "title": title, "caption": caption, "cells": items,
             "roles": roles or [""] * len(items), "horizontal": horizontal, "ends": ends or []}
 
@@ -108,7 +127,7 @@ def plot(series, title=None, caption=None):
 
 
 def variables(pairs, title=None):
-    return {"type": "vars", "title": title, "pairs": [[str(k), short(v, 40)] for k, v in pairs]}
+    return {"type": "vars", "title": title, "pairs": [[str(k), compact(v, 10) if isinstance(v, float) else compact(v, 40)] for k, v in pairs]}
 
 
 class View:
