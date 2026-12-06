@@ -50,25 +50,43 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
   // The code the results shown ran on; code kept from earlier versions of the lesson; the revision passed.
   const [checkedCode, setCheckedCode] = useState<string | null>(null), [kept, setKept] = useState<KeptDraft[]>([]), [passedAt, setPassedAt] = useState<number | null>(null);
   const [changed, setChanged] = useState(false), [earlierOpen, setEarlierOpen] = useState(false), [copied, setCopied] = useState("");
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [saveFailure, setSaveFailure] = useState("");
+  const [ready, setReady] = useState(false);
   const blocked = missing.length > 0;
   const taskIndex = sections.length;
   const draft = useMemo(() => ({ course, lesson, revision, starter }), [course, lesson, revision, starter]);
 
   useEffect(() => {
-    // Code written for an earlier version of the task is moved aside, never checked against this one.
-    const opened = openLessonDraft(draft), own = opened.code !== null && opened.code !== starter;
-    if (own) { setCode(opened.code!); setVersion(value => value + 1); setRestored(true); }
-    setKept(opened.kept);
-    // The notice stays until the learner starts on the new version; "Your earlier code" stays after that.
-    setChanged(opened.migration.kind !== "none" || (!own && opened.kept.some(item => item.revision < draft.revision)));
-    setPassedAt(passedRevision(readProgress(), draft.course, draft.lesson));
+    let active = true;
+    setReady(false);
+    void openLessonDraft(draft).then(opened => {
+      if (!active) return;
+      const own = opened.code !== null && opened.code !== starter;
+      setCode(opened.code ?? starter);
+      setVersion(value => value + 1);
+      setRestored(own);
+      setKept(opened.kept);
+      setChanged(opened.migration.kind !== "none" || (!own && opened.kept.some(item => item.revision < draft.revision)));
+      if (opened.migration.kind === "failed") setSaveFailure("This browser could not move your earlier draft.");
+      setPassedAt(passedRevision(readProgress(), draft.course, draft.lesson));
+    }).catch(() => {
+      if (active) setSaveFailure("This browser could not open your saved draft.");
+    }).finally(() => {
+      if (active) setReady(true);
+    });
+    return () => { active = false; };
+  }, [draft, starter]);
+  const save = useCallback(async (value: string) => {
+    const saved = await writeDraft(draft, value === starter ? null : value);
+    setSaveFailure(saved ? "" : "This browser could not save to this lesson version. Your existing draft was protected.");
+    if (!saved) setKept(lessonKeptDrafts(draft.course, draft.lesson));
+    return saved;
   }, [draft, starter]);
   const change = useCallback((value: string) => {
+    if (!ready) return;
     setCode(value);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => writeDraft(draft, value === starter ? null : value), 400);
-  }, [draft, starter]);
+    void save(value);
+  }, [ready, save]);
   const run = useCallback((who: Owner, source: string) => {
     setOwner(who); setFailure("");
     if (who === "solution") setChecked(null);
@@ -80,7 +98,7 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
     try {
       const result = await python.checkLesson(source, checks);
       setChecked(result); setCheckedCode(source);
-      if (!result.stopped && !result.error && result.results.length && result.results.every(item => item.ok)) { markPassed(course, lesson, revision); setPassedAt(passedRevision(readProgress(), course, lesson)); setSection(taskIndex); }
+      if (!result.stopped && !result.error && result.results.length && result.results.every(item => item.ok)) { await markPassed(course, lesson, revision); setPassedAt(passedRevision(readProgress(), course, lesson)); setSection(taskIndex); }
     } catch (error) { if (!/^Stopped/.test(error instanceof Error ? error.message : "")) setFailure(error instanceof Error ? error.message : String(error)); }
   };
   const codeNow = useRef(code); codeNow.current = code;
@@ -93,13 +111,12 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
   const passedEarlier = passedAt !== null && passedAt < revision;
   const copy = (item: KeptDraft) => { void navigator.clipboard?.writeText(item.code).then(() => setCopied(item.key), () => {}); };
   /** Puts kept code back in the editor. Code of the learner's own there is kept first. */
-  const putBack = (item: KeptDraft) => {
-    const own = code !== "" && code !== starter && code !== item.code;
+  const putBack = async (item: KeptDraft) => {
+    const own = code !== starter && code !== item.code;
     if (!window.confirm(`Put this code back in the editor? Check runs it against the lesson as it is now.${own ? " The code in the editor now is kept here, so you can come back to it." : ""}`)) return;
-    if (own && !keepLessonDraft(course, lesson, revision, code)) { window.alert("The code in the editor could not be kept in this browser, so nothing was replaced."); return; }
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (own && !await keepLessonDraft(course, lesson, revision, code)) { window.alert("The code in the editor could not be kept in this browser, so nothing was replaced."); return; }
+    if (!await save(item.code)) return;
     setCode(item.code); setVersion(value => value + 1); setChanged(false);
-    writeDraft(draft, item.code === starter ? null : item.code);
     setKept(lessonKeptDrafts(course, lesson));
   };
 
@@ -137,12 +154,12 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
             <p>{task}</p>
             {blocked ? <p className="lesson-blocked" role="note">This lesson uses {missingText}, which Python in this browser does not include. Read it here, and run and check it in the Pythilo app on iPhone or iPad.</p>
               : packages.length ? <p className="field-note">The first run loads {packages.map(name => name === "numpy" ? "NumPy" : name).join(", ")} into this browser.</p> : null}
-            {restored ? <p className="field-note">Your code from an earlier visit, kept in this browser. <button type="button" className="link-button" onClick={() => { writeDraft(draft, null); setCode(starter); setVersion(value => value + 1); setRestored(false); setChecked(null); }}>Start over</button></p> : null}
+            {restored ? <p className="field-note">Your code from an earlier visit, kept in this browser. <button type="button" className="link-button" onClick={async () => { if (!await save(starter)) return; setCode(starter); setVersion(value => value + 1); setRestored(false); setChecked(null); }}>Start over</button></p> : null}
             {changed && kept.length ? <div className="lesson-notice" role="note">
               <p>This lesson changed since you last worked on it. Your earlier code is kept{passedEarlier ? ", and your pass of the earlier version still counts" : ""}.</p>
               <p><button type="button" className="link-button" aria-expanded={earlierOpen} onClick={() => setEarlierOpen(open => !open)}>{earlierOpen ? "Hide earlier code" : "View earlier code"}</button> · <button type="button" className="link-button" onClick={() => setChanged(false)}>Hide this note</button></p>
             </div> : <>
-              {passedEarlier && !passed ? <p className="field-note">You passed an earlier version of this lesson, and that still counts. <button type="button" className="link-button" disabled={blocked || python.busy} onClick={() => void check()}>Check again</button></p> : null}
+              {passedEarlier && !passed ? <p className="field-note">You passed an earlier version of this lesson, and that still counts. <button type="button" className="link-button" disabled={!ready || blocked || python.busy} onClick={() => void check()}>Check again</button></p> : null}
               {kept.length ? <p className="field-note"><button type="button" className="link-button" aria-expanded={earlierOpen} onClick={() => setEarlierOpen(open => !open)}>{earlierOpen ? "Hide your earlier code" : "Your earlier code"}</button></p> : null}
             </>}
             {earlierOpen && kept.length ? <div className="lesson-earlier">{kept.map(item => <figure key={item.key}>
@@ -154,12 +171,13 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
               </div>
             </figure>)}</div> : null}
           </div>
-          <div className="lesson-editor"><PlainEditor value={code} onChange={change} label="Your solution" version={version} /></div>
+          <div className="lesson-editor">{ready ? <PlainEditor value={code} onChange={change} label="Your solution" version={version} /> : <p role="status">Opening your draft…</p>}</div>
           <div className="lesson-results" aria-live="polite">
             {hintsShown ? <div className="lesson-hint"><strong>Hint {hintsShown} of {hints.length}</strong><p>{hints[hintsShown - 1]}</p></div> : null}
             {solutionOutput && python.busy ? <p className="output-stage" role="status">{python.stage}</p> : null}
+            {saveFailure ? <p className="output-error" role="alert">{saveFailure}</p> : null}
             {failure ? <p className="output-error" role="alert">{failure}</p> : null}
-            {checked && stale ? <p className="check-stale">Your code changed since this check. These results are for the earlier code. <button type="button" className="link-button" disabled={blocked || python.busy} onClick={() => void check()}>Check again</button></p> : null}
+            {checked && stale ? <p className="check-stale">Your code changed since this check. These results are for the earlier code. <button type="button" className="link-button" disabled={!ready || blocked || python.busy} onClick={() => void check()}>Check again</button></p> : null}
             {checked ? passed ? <div role="status" className={`check-card ok${stale ? " stale" : ""}`}>
               <strong>All {checked.results.length} checks passed</strong>
               <span>{checked.results.map(item => item.name).join(" · ")}</span>
@@ -175,9 +193,9 @@ export function LessonWorkspace({ course, lesson, revision, breadcrumb, position
           </div>
           <div className="lesson-bar">
             <button type="button" className="pill-button hint" disabled={hintsShown >= hints.length} onClick={() => setHintsShown(count => Math.min(hints.length, count + 1))}>Hint</button>
-            {python.busy ? <button type="button" className="pill-button danger" onClick={python.stop}>Stop</button> : <button type="button" className="pill-button" disabled={blocked} onClick={() => run("solution", code)}>Run</button>}
+            {python.busy ? <button type="button" className="pill-button danger" onClick={python.stop}>Stop</button> : <button type="button" className="pill-button" disabled={!ready || blocked} onClick={() => run("solution", code)}>Run</button>}
             {next ? <Link href={next.href} className="lesson-next">Next: {next.title}</Link> : <Link href={`/learn/${course}/`} className="lesson-next">All lessons</Link>}
-            <button type="button" className="lesson-check" disabled={blocked || python.busy} onClick={() => void check()}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Check</button>
+            <button type="button" className="lesson-check" disabled={!ready || blocked || python.busy} onClick={() => void check()}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Check</button>
           </div>
         </section>
       </div>

@@ -71,7 +71,7 @@ test('saving before opening still moves the old draft aside first', () => {
   assert.equal(storage.getItem(KEY), "print('new')\n");
   // Back to the starter: the draft is forgotten, the kept code is not.
   assert.ok(saveDraft(storage, lesson(2), null));
-  assert.deepEqual(storage.dump(), { [`${KEY}@r1`]: OLD });
+  assert.deepEqual(storage.dump(), { [`${KEY}@r1`]: OLD, [`${KEY}@revision`]: '2' });
 });
 
 test('a draft that is already the new starter is not kept', () => {
@@ -137,4 +137,18 @@ test('passing the new version updates the record and keeps the rest', () => {
   // An older copy of the lesson never lowers the record.
   recordPass(storage, 'foundations', 'loops', 1, 4000);
   assert.deepEqual(readProgressFrom(storage)['foundations/loops'], { passed: 4000, revision: 2 });
+});
+
+test('a stale tab cannot write or reset a newer draft, even after the new tab resets', () => {
+  const storage = memoryStorage();
+  assert.ok(saveDraft(storage, lesson(2), ''));
+  assert.equal(openDraft(storage, lesson(2)).code, '');
+  assert.equal(openDraft(storage, lesson()).code, null);
+  assert.equal(saveDraft(storage, lesson(), OLD), false);
+  assert.equal(saveDraft(storage, lesson(), null), false);
+  assert.equal(openDraft(storage, lesson(2)).code, '');
+  assert.ok(saveDraft(storage, lesson(2), null));
+  assert.equal(saveDraft(storage, lesson(), OLD), false);
+  assert.equal(draftRevision(storage, 'foundations', 'loops'), 2);
+  assert.deepEqual(keptDrafts(storage, 'foundations', 'loops').map(item => item.code), [OLD]);
 });

@@ -359,6 +359,9 @@ extension SQLiteDatabase {
         var notNumbers = 0
         /// Empty values given the default, so the column could be required.
         var filled = 0
+        fileprivate var dataVersion: SQLiteValue?
+        fileprivate var schemaVersion: SQLiteValue?
+        fileprivate var connectionChanges: Int64?
 
         var summary: String {
             var parts: [String] = []
@@ -389,7 +392,7 @@ extension SQLiteDatabase {
     /// With `keep` false everything is rolled back afterwards, to show what
     /// the change would do.
     @discardableResult
-    func changeColumn(table: SQLiteTable, column: String, from old: SQLiteColumnDraft, to new: SQLiteColumnDraft, keep: Bool) throws -> ColumnChange {
+    func changeColumn(table: SQLiteTable, column: String, from old: SQLiteColumnDraft, to new: SQLiteColumnDraft, keep: Bool, preview: ColumnChange? = nil) throws -> ColumnChange {
         let handle = try connection()
         let name = new.name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { throw SQLiteFailure(message: "Give the column a name.") }
@@ -402,7 +405,7 @@ extension SQLiteDatabase {
         }
         // Dropping the old table would otherwise delete or refuse the rows
         // that point to it; foreign keys cannot be turned off inside a transaction.
-        let enforced = rebuild && (try? execute("PRAGMA foreign_keys"))?.rows.first?.first == .integer(1)
+        let enforced = try rebuild && execute("PRAGMA foreign_keys").rows.first?.first == .integer(1)
         if enforced { _ = try execute("PRAGMA foreign_keys = OFF") }
         defer { if enforced { _ = try? execute("PRAGMA foreign_keys = ON") } }
 
@@ -413,26 +416,45 @@ extension SQLiteDatabase {
             statements.append(sql.hasSuffix(";") ? sql : sql + ";")
         }
 
-        _ = try execute("SAVEPOINT pythilo_column")
+        if rebuild { _ = try execute("BEGIN IMMEDIATE") }
         do {
-            if renamed { try run(SQLiteDDL.renameColumn(table.name, column, to: name)) }
-            if rebuild { try rebuildTable(table, column: name, old: old, new: new, enforced: enforced, run: run, outcome: &outcome) }
+            _ = try execute("SAVEPOINT pythilo_column")
+            let dataVersion = try metadata("PRAGMA main.data_version").first?.first
+            let schemaVersion = try metadata("PRAGMA main.schema_version").first?.first
+            if let preview, preview.dataVersion != dataVersion || preview.schemaVersion != schemaVersion || preview.connectionChanges != sqlite3_total_changes64(handle) {
+                throw SQLiteFailure(message: "The database changed after the preview. Review the refreshed preview before saving.")
+            }
+            outcome.dataVersion = dataVersion
+            outcome.schemaVersion = schemaVersion
+            let currentSQL = try metadata("SELECT sql FROM main.sqlite_schema WHERE name = ? AND type = 'table'", bindings: [.text(table.name)])
+            guard currentSQL.first?.first == .text(table.sql) else {
+                throw SQLiteFailure(message: "The table schema changed. Reload the table before changing its columns.")
+            }
+            if renamed { try run("ALTER TABLE main.\(Self.quote(table.name)) RENAME COLUMN \(Self.quote(column)) TO \(Self.quote(name))") }
+            if rebuild { try rebuildTable(table, column: name, old: old, new: new, run: run, outcome: &outcome) }
             if keep {
                 _ = try execute("RELEASE pythilo_column")
+                if rebuild { _ = try execute("COMMIT") }
             } else {
                 _ = try execute("ROLLBACK TO pythilo_column")
                 _ = try execute("RELEASE pythilo_column")
+                if rebuild { _ = try execute("ROLLBACK") }
             }
         } catch {
-            _ = try? execute("ROLLBACK TO pythilo_column")
-            _ = try? execute("RELEASE pythilo_column")
+            if rebuild {
+                _ = try? execute("ROLLBACK")
+            } else {
+                _ = try? execute("ROLLBACK TO pythilo_column")
+                _ = try? execute("RELEASE pythilo_column")
+            }
             throw error
         }
 
+        outcome.connectionChanges = sqlite3_total_changes64(handle)
         if rebuild {
             var script = ["-- SQLite cannot change a column in place, so the table is rebuilt."]
             if enforced { script.append("PRAGMA foreign_keys = OFF;") }
-            script.append("BEGIN;")
+            script.append("BEGIN IMMEDIATE;")
             script += statements
             script.append("COMMIT;")
             if enforced { script.append("PRAGMA foreign_keys = ON;") }
@@ -445,10 +467,10 @@ extension SQLiteDatabase {
 
     private func number(_ sql: String, _ bindings: [SQLiteValue?] = []) throws -> Int {
         if case let .integer(value)? = try execute(sql, bindings: bindings).rows.first?.first { return Int(value) }
-        return 0
+        throw SQLiteFailure(message: "SQLite did not return the expected row count.")
     }
 
-    private func rebuildTable(_ table: SQLiteTable, column: String, old: SQLiteColumnDraft, new: SQLiteColumnDraft, enforced: Bool, run: (String) throws -> Void, outcome: inout ColumnChange) throws {
+    private func rebuildTable(_ table: SQLiteTable, column: String, old: SQLiteColumnDraft, new: SQLiteColumnDraft, run: (String) throws -> Void, outcome: inout ColumnChange) throws {
         let found = try execute("SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ?", bindings: [.text(table.name)])
         guard case let .text(created)? = found.rows.first?.first,
               let definition = SQLiteCreateTable.columns(in: created)?.first(where: { $0.name.lowercased() == column.lowercased() }) else {
@@ -462,8 +484,13 @@ extension SQLiteDatabase {
         let columnName = SQLiteDDL.name(current.name)
         let typeChanged = new.type != old.type
         // The rowid under a name no column hides, for keeping each row's rowid and order.
-        let rowid = table.withoutRowID ? nil : ["rowid", "_rowid_", "oid"].first { word in !existing.contains { $0.name.lowercased() == word } }
+        let hiddenRowID = Self.hiddenRowID(in: existing)
+        let oldAlias = table.withoutRowID ? nil : try rowidAlias(of: table.name, columns: existing)
+        let sourceRowID = (oldAlias.map(Self.quote) ?? hiddenRowID)
         outcome.rows = try number("SELECT count(*) FROM main.\(tableName)")
+        if !table.withoutRowID, sourceRowID == nil, outcome.rows > 0 {
+            throw SQLiteFailure(message: "This table hides its rowid under all three names. Its row identities cannot be preserved.")
+        }
 
         // A required column needs a value in every row: the default fills the empty ones.
         var fill: String?
@@ -481,35 +508,36 @@ extension SQLiteDatabase {
         // What the new type does to the values, tried on a copy of them.
         if typeChanged, !current.isGenerated {
             let probeType = table.strict && new.type.uppercased() == "ANY" ? "" : new.type
-            _ = try execute("DROP TABLE IF EXISTS temp.pythilo_probe")
-            _ = try execute("CREATE TEMP TABLE pythilo_probe (o, v \(probeType))")
-            _ = try execute("INSERT INTO temp.pythilo_probe SELECT \(columnName), \(columnName) FROM main.\(tableName)" + (rowid.map { " ORDER BY \($0)" } ?? ""))
-            outcome.converted = try number("SELECT count(*) FROM temp.pythilo_probe WHERE typeof(o) <> typeof(v)")
+            let probe = "temp." + Self.quote("pythilo_probe_\(UUID().uuidString)")
+            _ = try execute("CREATE TABLE \(probe) (o, v \(probeType))")
+            _ = try execute("INSERT INTO \(probe) SELECT \(columnName), \(columnName) FROM main.\(tableName)" + ((table.withoutRowID ? nil : sourceRowID).map { " ORDER BY \($0)" } ?? ""))
+            outcome.converted = try number("SELECT count(*) FROM \(probe) WHERE typeof(o) <> typeof(v)")
             outcome.examples = try execute(
-                "SELECT quote(o), quote(v) FROM temp.pythilo_probe WHERE typeof(o) <> typeof(v) OR CAST(o AS TEXT) IS NOT CAST(v AS TEXT) GROUP BY quote(o) ORDER BY min(rowid) LIMIT 3"
+                "SELECT quote(o), quote(v) FROM \(probe) WHERE typeof(o) <> typeof(v) OR CAST(o AS TEXT) IS NOT CAST(v AS TEXT) GROUP BY quote(o) ORDER BY min(rowid) LIMIT 3"
             ).rows.map { row in row.map { String($0.display.prefix(24)) }.joined(separator: " → ") }
             let affinity = SQLiteColumn(name: "", type: probeType, notNull: false, defaultValue: nil, primaryKey: 0, hidden: 0).affinity
             if [.integer, .real, .numeric].contains(affinity) {
-                outcome.notNumbers = try number("SELECT count(*) FROM temp.pythilo_probe WHERE typeof(v) IN ('text', 'blob')")
+                outcome.notNumbers = try number("SELECT count(*) FROM \(probe) WHERE typeof(v) IN ('text', 'blob')")
             }
-            _ = try execute("DROP TABLE temp.pythilo_probe")
+            _ = try execute("DROP TABLE \(probe)")
         }
 
         // Everything that goes with the table and is dropped with it.
-        let attached = try execute(
+        let attached = try metadata(
             "SELECT sql FROM main.sqlite_schema WHERE tbl_name = ? COLLATE NOCASE AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY type = 'trigger', rowid",
             bindings: [.text(table.name)]
-        ).rows.compactMap { row -> String? in
+        ).compactMap { row -> String? in
             if case let .text(sql)? = row.first { return sql }
             return nil
         }
         var sequence: Int64?
-        if case let .integer(value)? = (try? execute("SELECT seq FROM main.sqlite_sequence WHERE name = ?", bindings: [.text(table.name)]))?.rows.first?.first {
+        if try number("SELECT count(*) FROM main.sqlite_schema WHERE name = 'sqlite_sequence'") > 0,
+           case let .integer(value)? = try metadata("SELECT seq FROM main.sqlite_sequence WHERE name = ?", bindings: [.text(table.name)]).first?.first {
             sequence = value
         }
-        let brokenBefore = enforced ? (try? execute("PRAGMA main.foreign_key_check", limit: 100_000))?.rows.count : nil
+        let brokenBefore = try metadata("PRAGMA main.foreign_key_check")
 
-        let taken = Set(try execute("SELECT lower(name) FROM main.sqlite_schema").rows.map { $0[0].display })
+        let taken = Set(try metadata("SELECT lower(name) FROM main.sqlite_schema UNION SELECT lower(name) FROM temp.sqlite_schema").map { $0[0].display })
         var aside = table.name + "_old"
         var suffix = 2
         while taken.contains(aside.lowercased()) {
@@ -528,10 +556,10 @@ extension SQLiteDatabase {
         // With legacy_alter_table on, moving the table aside leaves the
         // references to it in other tables, views and triggers as they are,
         // so they point to the new table once it has the name.
-        let legacy = (try? execute("PRAGMA legacy_alter_table"))?.rows.first?.first == .integer(1)
+        let legacy = try execute("PRAGMA legacy_alter_table").rows.first?.first == .integer(1)
         if !legacy { try run("PRAGMA legacy_alter_table = ON") }
         do {
-            try run(SQLiteDDL.renameTable(table.name, to: aside))
+            try run("ALTER TABLE main.\(tableName) RENAME TO \(Self.quote(aside))")
         } catch {
             if !legacy { _ = try? execute("PRAGMA legacy_alter_table = OFF") }
             throw error
@@ -539,17 +567,44 @@ extension SQLiteDatabase {
         if !legacy { try run("PRAGMA legacy_alter_table = OFF") }
         try run(createSQL)
 
-        let alias = SQLiteDDL.rowidAlias(columns: try self.columns(of: table.name), withoutRowID: table.withoutRowID)
+        let newColumns = try columns(of: table.name)
+        let newAlias = table.withoutRowID ? nil : try rowidAlias(of: table.name, columns: newColumns)
+        let targetRowID = newAlias.map(Self.quote) ?? hiddenRowID
         let copied = existing.filter { !$0.isGenerated }
-        var targets = copied.map { SQLiteDDL.name($0.name) }
-        var sources = copied.map { $0.name == current.name && fill != nil ? "coalesce(\(columnName), \(fill ?? "NULL"))" : SQLiteDDL.name($0.name) }
-        // Rows keep their rowid, so anything that kept one still finds its row.
-        if alias == nil, let rowid {
-            targets.insert(rowid, at: 0)
-            sources.insert(rowid, at: 0)
+        var targets = copied.map { Self.quote($0.name) }
+        var sources = copied.map { $0.name == current.name && fill != nil ? "coalesce(\(columnName), \(fill ?? "NULL"))" : Self.quote($0.name) }
+        if !table.withoutRowID, newAlias == nil, let targetRowID, let sourceRowID {
+            targets.insert(targetRowID, at: 0)
+            sources.insert(sourceRowID, at: 0)
         }
-        try run("INSERT INTO \(tableName) (\(targets.joined(separator: ", ")))\nSELECT \(sources.joined(separator: ", ")) FROM \(SQLiteDDL.name(aside))")
-        try run("DROP TABLE \(SQLiteDDL.name(aside))")
+        let oldTable = "main.\(Self.quote(aside))", newTable = "main.\(tableName)"
+        try run("INSERT OR ABORT INTO \(newTable) (\(targets.joined(separator: ", ")))\nSELECT \(sources.joined(separator: ", ")) FROM \(oldTable)")
+        guard try number("SELECT count(*) FROM \(newTable)") == outcome.rows else {
+            throw SQLiteFailure(message: "The copy changed the number of rows.")
+        }
+        if outcome.rows > 0 {
+            let before: String, after: String
+            if table.withoutRowID {
+                let keys = existing.filter { $0.primaryKey > 0 }.map { Self.quote($0.name) }
+                before = keys.flatMap { ["typeof(\($0))", "hex(CAST(\($0) AS BLOB))"] }.joined(separator: ", ")
+                after = before
+            } else if let sourceRowID, let targetRowID {
+                // A newly added rowid alias may coerce or allocate IDs. Compare each
+                // candidate to the old row's ID before accepting the copied key set.
+                if let newAlias, newAlias != oldAlias, let index = copied.firstIndex(where: { $0.name == newAlias }),
+                   try number("SELECT count(*) FROM \(oldTable) WHERE typeof(\(sources[index])) NOT IN ('integer', 'real', 'text') OR CAST(\(sources[index]) AS NUMERIC) IS NOT \(sourceRowID)") != 0 {
+                    throw SQLiteFailure(message: "Changing this key would assign different row IDs.")
+                }
+                before = sourceRowID
+                after = targetRowID
+            } else {
+                throw SQLiteFailure(message: "The rebuilt table cannot preserve its row IDs.")
+            }
+            guard try number("SELECT count(*) FROM (SELECT \(before) FROM \(oldTable) EXCEPT SELECT \(after) FROM \(newTable))") == 0 else {
+                throw SQLiteFailure(message: "The change would alter existing row identities.")
+            }
+        }
+        try run("DROP TABLE \(oldTable)")
         for sql in attached { try run(sql) }
         if let sequence {
             let quoted = "'" + table.name.replacingOccurrences(of: "'", with: "''") + "'"
@@ -557,9 +612,11 @@ extension SQLiteDatabase {
             try run("UPDATE sqlite_sequence SET seq = max(seq, \(sequence)) WHERE name = \(quoted)")
         }
 
-        if let brokenBefore, let after = (try? execute("PRAGMA main.foreign_key_check", limit: 100_000))?.rows.count, after > brokenBefore {
-            let broken = after - brokenBefore
-            throw SQLiteFailure(message: "The change would leave \(broken.formatted()) reference\(broken == 1 ? "" : "s") pointing to rows that no longer match, so nothing was changed.")
+        let after = try metadata("PRAGMA main.foreign_key_check")
+        // WITHOUT ROWID violations have a NULL rowid, so SQLite cannot identify
+        // the violating row. Refuse to compare ambiguous violations.
+        guard !after.contains(where: { $0[1] == .null }), Set(after).isSubset(of: Set(brokenBefore)) else {
+            throw SQLiteFailure(message: "The change would introduce foreign key violations or leave violations whose rows cannot be identified.")
         }
     }
 }

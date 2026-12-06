@@ -419,6 +419,342 @@
         "The report is `SELECT r.name, COUNT(e.id), COALESCE(SUM(e.quantity), 0) FROM rooms AS r LEFT JOIN equipment AS e ON e.room_id = r.id GROUP BY r.id ORDER BY r.name`, run inside `with self.db:` so the read transaction ends."
       ],
       "explanation": "The first version failed on a file that already had its tables, and it never committed a change: with `autocommit=False` each one waited in a transaction that `close()` rolled back, and while that transaction was open no other connection could write. It also set the foreign key pragma inside a transaction, where it does nothing, and its inner join left empty rooms out of the report.\n\nOne transaction per method keeps each change atomic and saved, and leaves the file free for other connections between calls. `CREATE TABLE IF NOT EXISTS` makes opening safe to repeat, which lets the same class create a new inventory and reopen an old one."
+    },
+    {
+      "id": "sqlite-query-plan",
+      "title": "Read EXPLAIN QUERY PLAN",
+      "body": "## Idea\n\nA plan describes how SQLite will find rows. SCAN visits a table or index; SEARCH means a constraint narrows the access path. A plan describes strategy, not runtime.\n\n## Try it\n\nReturn the detail strings for the query plan of `SELECT * FROM events WHERE session = ?`.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nq = \"EXPLAIN QUERY PLAN SELECT 1\"\nprint(db.execute(q).fetchone()[-1])\n```",
+      "task": "Return the detail strings for the query plan of SELECT * FROM events WHERE session = ?.",
+      "starter": "import sqlite3\n\ndef event_plan(db, session):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef event_plan(db, session):\n    return [row[3] for row in db.execute(\"EXPLAIN QUERY PLAN SELECT * FROM events WHERE session = ?\", (session,))]\n",
+      "checks": [
+        {
+          "name": "Sees a scan",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE events(session TEXT, ts INTEGER)'); assert any('SCAN' in s for s in event_plan(db,'x'))"
+        },
+        {
+          "name": "Sees the added index",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript('CREATE TABLE events(session TEXT, ts INTEGER); CREATE INDEX event_session ON events(session);'); assert any('event_session' in s for s in event_plan(db,'x'))"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.execute(\"CREATE TABLE events(session)\"); assert all(isinstance(line,str) for line in event_plan(db,\"bob's\"))"
+        }
+      ],
+      "hints": [
+        "SQLite returns four columns per plan row; the last describes the operation.",
+        "Prefix the SELECT with EXPLAIN QUERY PLAN.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Use the detail for diagnosis; its exact wording can change between releases."
+    },
+    {
+      "id": "sqlite-covering-index",
+      "title": "Build a covering index",
+      "body": "## Idea\n\nLooking up one column and sorting by another may need both a row lookup and a sort. A composite index ordered by the lookup column and sorting column can provide the projected columns directly.\n\n## Try it\n\nCreate an index named events_session_ts on events(session, ts), repeatably.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\ndb.execute(\"CREATE TABLE events(a, b)\")\ndb.execute(\"CREATE INDEX ix ON events(a,b)\")\ninfo = db.execute(\"PRAGMA index_info(ix)\")\nprint(info.fetchall())\n```",
+      "task": "Create an index named events_session_ts on events(session, ts), repeatably.",
+      "starter": "import sqlite3\n\ndef index_events(db):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef index_events(db):\n    db.execute(\"CREATE INDEX IF NOT EXISTS events_session_ts ON events(session, ts)\")\n",
+      "checks": [
+        {
+          "name": "Column order is useful",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE events(session TEXT, ts INTEGER)'); index_events(db); index_events(db); assert [r[2] for r in db.execute('PRAGMA index_info(events_session_ts)')]==['session','ts']"
+        },
+        {
+          "name": "Plan uses index as covering",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE events(session TEXT, ts INTEGER)'); index_events(db); assert 'COVERING INDEX' in db.execute(\"EXPLAIN QUERY PLAN SELECT ts FROM events WHERE session='a' ORDER BY ts\").fetchone()[3]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.executescript(\"CREATE TABLE events(session,ts); INSERT INTO events VALUES('A',1),('A',1);\"); index_events(db); assert db.execute(\"SELECT count(*) FROM events\").fetchone()==(2,)"
+        }
+      ],
+      "hints": [
+        "Inspect the index columns in their real order rather than inferring them from its name.",
+        "Place the equality column first.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A covering index avoids going back to the table for this projection."
+    },
+    {
+      "id": "sqlite-composite-keys",
+      "title": "Upsert with a composite identity",
+      "body": "## Idea\n\nAn event number may only identify an event within its sensor. Using the pair as a conflict target avoids replacing unrelated events. An update clause can change one field and keep the row.\n\n## Try it\n\nInsert or update readings(sensor, event, reading) identified by (sensor, event).\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nq = \"CREATE TABLE t(a,b,PRIMARY KEY(a,b))\"\ndb.execute(q)\nprint(list(db.execute(\"PRAGMA index_list(t)\")))\n```",
+      "task": "Insert or update readings(sensor, event, reading) identified by (sensor, event).",
+      "starter": "import sqlite3\n\ndef put_reading(db, sensor, event, reading):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef put_reading(db, sensor, event, reading):\n    db.execute(\"INSERT INTO readings VALUES (?,?,?) ON CONFLICT(sensor,event) DO UPDATE SET reading=excluded.reading\",\n               (sensor, event, reading))\n",
+      "checks": [
+        {
+          "name": "Keeps another sensor's event",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE readings(sensor TEXT,event INTEGER,reading REAL, PRIMARY KEY(sensor,event))'); put_reading(db,'a',1,3); put_reading(db,'b',1,6); put_reading(db,'a',1,-2); assert db.execute('SELECT * FROM readings ORDER BY sensor').fetchall()==[('a',1,-2),('b',1,6)]"
+        },
+        {
+          "name": "Keeps the existing rowid",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE readings(sensor TEXT,event INTEGER,reading REAL, PRIMARY KEY(sensor,event))'); put_reading(db,'a',1,3); a=db.execute('SELECT rowid FROM readings').fetchone(); put_reading(db,'a',1,4); assert db.execute('SELECT rowid FROM readings').fetchone()==a"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.execute(\"CREATE TABLE readings(sensor,event,reading,PRIMARY KEY(sensor,event))\"); put_reading(db,\"a\",1,2); put_reading(db,\"a\",2,5); assert db.execute(\"SELECT count(*) FROM readings\").fetchone()==(2,)"
+        }
+      ],
+      "hints": [
+        "Compare which row already exists by looking at both parts of the key.",
+        "Use excluded.reading in DO UPDATE.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The composite key identifies the conflict and only its reading is updated."
+    },
+    {
+      "id": "sqlite-migrations",
+      "title": "Version a schema migration",
+      "body": "## Idea\n\nPRAGMA user_version is a number maintained by the application. Update the schema and user_version in the same transaction so a failed migration is retried on the next launch.\n\n## Try it\n\nFrom version zero, add nullable TEXT notes to events and set user_version to one. At version one, leave the schema alone.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nq = \"PRAGMA user_version\"\nprint(db.execute(q).fetchone())\ndb.execute(q + \"=3\")\nprint(db.execute(q).fetchone())\n```",
+      "task": "From version zero, add nullable TEXT notes to events and set user_version to one. At version one, leave the schema alone.",
+      "starter": "import sqlite3\n\ndef migrate_events(db):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef migrate_events(db):\n    if db.execute(\"PRAGMA user_version\").fetchone()[0] == 0:\n        db.execute(\"SAVEPOINT migrate_events\")\n        try:\n            db.execute(\"ALTER TABLE events ADD COLUMN notes TEXT\")\n            db.execute(\"PRAGMA user_version=1\")\n        except sqlite3.Error:\n            db.execute(\"ROLLBACK TO migrate_events\")\n            raise\n        finally:\n            db.execute(\"RELEASE migrate_events\")\n",
+      "checks": [
+        {
+          "name": "Preserves prior data and is repeatable",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript(\"CREATE TABLE events(id INTEGER PRIMARY KEY); INSERT INTO events VALUES(8);\"); migrate_events(db); migrate_events(db); assert db.execute('SELECT * FROM events').fetchall()==[(8,None)] and db.execute('PRAGMA user_version').fetchone()==(1,)"
+        },
+        {
+          "name": "Failure leaves the original version",
+          "code": "db=sqlite3.connect(':memory:')\ntry:\n    migrate_events(db)\nexcept sqlite3.OperationalError:\n    assert db.execute('PRAGMA user_version').fetchone()==(0,)\nelse:\n    raise AssertionError('Expected a missing table error')"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.execute(\"PRAGMA user_version=1\"); migrate_events(db); assert db.execute(\"PRAGMA user_version\").fetchone()==(1,)"
+        }
+      ],
+      "hints": [
+        "Issue the ALTER before increasing the version. Try the migration twice.",
+        "Use a savepoint so the function works inside another transaction.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A failure neither alters the table nor records a completed migration."
+    },
+    {
+      "id": "sqlite-wal",
+      "title": "Enable WAL on a database file",
+      "body": "## Idea\n\nIn write-ahead logging, readers see a consistent snapshot while a writer appends. The WAL can contain committed pages. A database opened in memory cannot switch to WAL.\n\n## Try it\n\nRequest WAL for an open connection and return the mode SQLite actually reports.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\nwith sqlite3.connect(\":memory:\") as db:\n    q = \"PRAGMA journal_mode\"\n    print(db.execute(q).fetchone()[0])\n```",
+      "task": "Request WAL for an open connection and return the mode SQLite actually reports.",
+      "starter": "import sqlite3\n\ndef enable_wal(db):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef enable_wal(db):\n    return db.execute(\"PRAGMA journal_mode=WAL\").fetchone()[0]\n",
+      "checks": [
+        {
+          "name": "A file enables WAL",
+          "code": "from tempfile import TemporaryDirectory; from pathlib import Path\nwith TemporaryDirectory() as folder:\n    with sqlite3.connect(Path(folder)/'db.sqlite') as db:\n        assert enable_wal(db)=='wal'\n    db.close()"
+        },
+        {
+          "name": "In-memory result is truthful",
+          "code": "db=sqlite3.connect(':memory:'); assert enable_wal(db)=='memory'"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.execute(\"CREATE TABLE untouched(id)\"); enable_wal(db); assert db.execute(\"SELECT count(*) FROM untouched\").fetchone()==(0,)"
+        }
+      ],
+      "hints": [
+        "Ensure your function reports SQLite’s answer even where WAL is unavailable.",
+        "Read the result of the PRAGMA.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The returned mode is the setting the connection can actually use."
+    },
+    {
+      "id": "sqlite-locking",
+      "title": "Acquire the write lock before changing data",
+      "body": "## Idea\n\nBEGIN IMMEDIATE obtains a write reservation before any reads in your write transaction. An unavailable writer should be reported before editing records. A successful begin still needs a commit or rollback.\n\n## Try it\n\nSet a configurable busy timeout in milliseconds, then start an immediate write transaction.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\ndb.execute(\"BEGIN IMMEDIATE\")\nprint(db.in_transaction)\ndb.rollback()\n```",
+      "task": "Set a configurable busy timeout in milliseconds, then start an immediate write transaction.",
+      "starter": "import sqlite3\n\ndef begin_write(db, milliseconds):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef begin_write(db, milliseconds):\n    if type(milliseconds) is not int or not 0 <= milliseconds <= 60000:\n        raise ValueError(\"Use an integer timeout from 0 through 60000.\")\n    db.execute(f\"PRAGMA busy_timeout={milliseconds}\")\n    db.execute(\"BEGIN IMMEDIATE\")\n",
+      "checks": [
+        {
+          "name": "Uses requested timeout and begins",
+          "code": "db=sqlite3.connect(':memory:'); begin_write(db,12); assert db.in_transaction and db.execute('PRAGMA busy_timeout').fetchone()==(12,); db.rollback()"
+        },
+        {
+          "name": "Acquires the file lock immediately",
+          "code": "from tempfile import TemporaryDirectory; from pathlib import Path\nwith TemporaryDirectory() as tmp:\n    a=sqlite3.connect(Path(tmp)/'db.sqlite'); b=sqlite3.connect(Path(tmp)/'db.sqlite'); begin_write(a,0)\n    try:\n        begin_write(b,0)\n    except sqlite3.OperationalError:\n        assert not b.in_transaction\n    else:\n        raise AssertionError('Expected the second writer to wait or fail')\n    finally:\n        a.close(); b.close()"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\")\ntry:\n    begin_write(db,-1)\nexcept ValueError:\n    assert not db.in_transaction\nelse:\n    raise AssertionError(\"Negative timeout accepted\")"
+        }
+      ],
+      "hints": [
+        "Inspect in_transaction after both a successful begin and a failed begin.",
+        "Filter the value to the integer range before interpolating into PRAGMA.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A failed reservation can be retried when the other writer commits."
+    },
+    {
+      "id": "sqlite-backup",
+      "title": "Make a backup through SQLite",
+      "body": "## Idea\n\nCopying only the database file can omit committed pages in its WAL. SQLite's backup API copies a consistent image into another SQLite database.\n\n## Try it\n\nCopy the source database into the destination connection with SQLite's backup API.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\na = sqlite3.connect(\":memory:\")\nb = sqlite3.connect(\":memory:\")\na.execute(\"CREATE TABLE source(id)\")\na.backup(b)\nprint(list(b.execute(\"PRAGMA table_list\")))\n```",
+      "task": "Copy the source database into the destination connection with SQLite's backup API.",
+      "starter": "import sqlite3\n\ndef backup_database(source, destination):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef backup_database(source, destination):\n    source.backup(destination)\n",
+      "checks": [
+        {
+          "name": "Copies a consistent database",
+          "code": "a=sqlite3.connect(':memory:'); b=sqlite3.connect(':memory:'); a.executescript(\"CREATE TABLE logs(body BLOB); INSERT INTO logs VALUES (x'00FF');\"); backup_database(a,b); assert b.execute('SELECT hex(body) FROM logs').fetchall()==[('00FF',)]"
+        },
+        {
+          "name": "Copies committed data while the WAL exists",
+          "code": "from pathlib import Path; from tempfile import TemporaryDirectory\nwith TemporaryDirectory() as tmp:\n    a=sqlite3.connect(Path(tmp)/'a.sqlite'); b=sqlite3.connect(':memory:'); a.executescript('PRAGMA journal_mode=WAL; CREATE TABLE logs(x); INSERT INTO logs VALUES(22);'); backup_database(a,b); assert b.execute('SELECT * FROM logs').fetchone()==(22,); a.close(); b.close()"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "a=sqlite3.connect(\":memory:\"); b=sqlite3.connect(\":memory:\"); a.execute(\"CREATE TABLE source(id)\"); backup_database(a,b); a.execute(\"DROP TABLE source\"); assert b.execute(\"SELECT count(*) FROM source\").fetchone()==(0,)"
+        }
+      ],
+      "hints": [
+        "Try a different connection for the destination and query that connection afterwards.",
+        "Use source.backup(destination).",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "This operation captures committed pages even when they are outside the main file."
+    },
+    {
+      "id": "sqlite-restore",
+      "title": "Validate a restored SQLite snapshot",
+      "body": "## Idea\n\nAn integrity check is about SQLite's storage structures. A foreign key check verifies relational constraints. A snapshot can pass the former and still contain broken references.\n\n## Try it\n\nReturn true only when integrity_check is exactly ok and foreign_key_check yields no rows.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nprint(db.execute(\"PRAGMA integrity_check\").fetchall())\nprint(db.execute(\"PRAGMA foreign_key_check\").fetchall())\n```",
+      "task": "Return true only when integrity_check is exactly ok and foreign_key_check yields no rows.",
+      "starter": "import sqlite3\n\ndef snapshot_ok(db):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef snapshot_ok(db):\n    return db.execute(\"PRAGMA integrity_check\").fetchall() == [(\"ok\",)] and not db.execute(\"PRAGMA foreign_key_check\").fetchone()\n",
+      "checks": [
+        {
+          "name": "Detects inherited broken references",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript('PRAGMA foreign_keys=OFF; CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(pid REFERENCES p); INSERT INTO c VALUES(8);'); assert snapshot_ok(db) is False"
+        },
+        {
+          "name": "Accepts empty valid database",
+          "code": "assert snapshot_ok(sqlite3.connect(':memory:')) is True"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.executescript(\"CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(pid REFERENCES p); INSERT INTO p VALUES(8); INSERT INTO c VALUES(8);\"); assert snapshot_ok(db) is True"
+        }
+      ],
+      "hints": [
+        "A valid reference check has no rows, unlike the integrity check.",
+        "Inspect both pragma results.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The integrity check alone cannot verify references."
+    },
+    {
+      "id": "sqlite-windows",
+      "title": "Compute a running total for each account",
+      "body": "## Idea\n\nA window sum retains the detail row. PARTITION BY starts an independent timeline for each account. An explicit row frame and a stable tie breaker make equal timestamps deterministic.\n\n## Try it\n\nReturn (account, id, running) rows from ledger(account,id,ts,amount), ordered by account, ts, id, accumulating within each account.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nq = \"SELECT sum(x) OVER () FROM (SELECT 2 x)\"\nprint(db.execute(q).fetchall())\n```",
+      "task": "Return (account, id, running) rows from ledger(account,id,ts,amount), ordered by account, ts, id, accumulating within each account.",
+      "starter": "import sqlite3\n\ndef running_totals(db):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef running_totals(db):\n    return db.execute('''\n        SELECT account, id, SUM(amount) OVER (\n            PARTITION BY account ORDER BY ts, id ROWS UNBOUNDED PRECEDING\n        ) FROM ledger ORDER BY account, ts, id\n    ''').fetchall()\n",
+      "checks": [
+        {
+          "name": "Handles ties and separate accounts",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript(\"CREATE TABLE ledger(account,id,ts,amount); INSERT INTO ledger VALUES('a',2,3,5),('a',1,3,2),('b',3,1,1);\"); assert running_totals(db)==[('a',1,2),('a',2,7),('b',3,1)]"
+        },
+        {
+          "name": "Returns no rows for an empty table",
+          "code": "db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE ledger(account,id,ts,amount)'); assert running_totals(db)==[]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.executescript(\"CREATE TABLE ledger(account,id,ts,amount); INSERT INTO ledger VALUES('a',1,1,5),('a',2,2,-9);\"); assert running_totals(db)[-1]==(\"a\",2,-4)"
+        }
+      ],
+      "hints": [
+        "Use the same ordering for computation and display so you can inspect each running balance.",
+        "Use SUM(amount) OVER and a ROWS frame.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Every detail row remains available alongside its cumulative amount."
+    },
+    {
+      "id": "sqlite-fts",
+      "title": "Search an FTS5 index with a literal term",
+      "body": "## Idea\n\nFTS5 interprets its query as a small search language. Bind the search expression as a value, and quote the input inside the search language when users intend a literal phrase.\n\n## Try it\n\nSearch docs(body) using FTS5, treating phrase as literal text. Return matching rowids in order.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\nq = \"CREATE VIRTUAL TABLE docs\"\ndb.execute(q + \" USING fts5(body)\")\ndb.execute(\"INSERT INTO docs VALUES ('bike')\")\nq = \"SELECT rowid FROM docs WHERE docs MATCH ?\"\nprint(list(db.execute(q, (\"bike\",))))\n```",
+      "task": "Search docs(body) using FTS5, treating phrase as literal text. Return matching rowids in order.",
+      "starter": "import sqlite3\n\ndef search_docs(db, phrase):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef search_docs(db, phrase):\n    literal = '\"' + phrase.replace('\"', '\"\"') + '\"'\n    return [row[0] for row in db.execute(\"SELECT rowid FROM docs WHERE docs MATCH ? ORDER BY rowid\", (literal,))]\n",
+      "checks": [
+        {
+          "name": "Treats OR as text",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript(\"CREATE VIRTUAL TABLE docs USING fts5(body); INSERT INTO docs(rowid,body) VALUES(4,'we can go left OR right'),(8,'left');\"); assert search_docs(db,'left OR right')==[4]"
+        },
+        {
+          "name": "Escapes internal quotes",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript(\"CREATE VIRTUAL TABLE docs USING fts5(body); INSERT INTO docs(rowid,body) VALUES(4,'a red bike'),(8,'a green bike');\"); assert search_docs(db,'red \"bike\"')==[4]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.execute(\"CREATE VIRTUAL TABLE docs USING fts5(body)\"); assert search_docs(db,\"absent\")==[]"
+        }
+      ],
+      "hints": [
+        "The SQL placeholder accepts a complete search expression, with its FTS quoting already applied.",
+        "Escape embedded double quotes before wrapping the phrase.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Binding protects the SQL statement; the FTS quotes protect the phrase semantics."
+    },
+    {
+      "id": "sqlite-fk-rollback",
+      "title": "Roll back failed related inserts",
+      "body": "## Idea\n\nSQLite checks references on each connection when foreign keys are enabled. If a second insert fails, a savepoint lets you roll back the first insert without changing an outer transaction.\n\n## Try it\n\nInsert an order and its child product line using one savepoint. Return false on IntegrityError and undo both inserts.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport sqlite3\ndb = sqlite3.connect(\":memory:\")\ndb.execute(\"PRAGMA foreign_keys=ON\")\nprint(db.execute(\"PRAGMA foreign_keys\").fetchone())\n```",
+      "task": "Insert an order and its child product line using one savepoint. Return false on IntegrityError and undo both inserts.",
+      "starter": "import sqlite3\n\ndef add_order(db, order, sku):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef add_order(db, order, sku):\n    db.execute(\"SAVEPOINT add_order\")\n    try:\n        db.execute(\"INSERT INTO orders VALUES (?)\", (order,))\n        db.execute(\"INSERT INTO lines VALUES (?,?)\", (order, sku))\n    except sqlite3.IntegrityError:\n        db.execute(\"ROLLBACK TO add_order\")\n        return False\n    finally:\n        db.execute(\"RELEASE add_order\")\n    return True\n",
+      "checks": [
+        {
+          "name": "Rejects a missing product without creating its order",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript('PRAGMA foreign_keys=ON; CREATE TABLE orders(id PRIMARY KEY); CREATE TABLE products(sku PRIMARY KEY); CREATE TABLE lines(id REFERENCES orders,sku REFERENCES products);'); assert add_order(db,1,'absent') is False and db.execute('SELECT * FROM orders').fetchall()==[]"
+        },
+        {
+          "name": "Leaves caller transaction open on success",
+          "code": "db=sqlite3.connect(':memory:'); db.executescript(\"PRAGMA foreign_keys=ON; CREATE TABLE orders(id PRIMARY KEY); CREATE TABLE products(sku PRIMARY KEY); CREATE TABLE lines(id REFERENCES orders,sku REFERENCES products); INSERT INTO products VALUES ('ok'); BEGIN;\"); assert add_order(db,2,'ok') is True and db.in_transaction; db.rollback(); assert db.execute('SELECT * FROM orders').fetchall()==[]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "db=sqlite3.connect(\":memory:\"); db.executescript(\"PRAGMA foreign_keys=ON; CREATE TABLE orders(id PRIMARY KEY); CREATE TABLE products(sku PRIMARY KEY); CREATE TABLE lines(id REFERENCES orders,sku REFERENCES products); INSERT INTO products VALUES ('p');\"); assert add_order(db,1,\"p\") is True and add_order(db,1,\"p\") is False and db.execute(\"SELECT count(*) FROM lines\").fetchone()==(1,)"
+        }
+      ],
+      "hints": [
+        "When the child insert fails, roll back to the savepoint before releasing it.",
+        "Release the savepoint even when rolling back to it.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A failed order leaves no orphaned parent row."
+    },
+    {
+      "id": "sqlite-stock-integration",
+      "title": "Project: load a stock ledger",
+      "body": "## Idea\n\nSeparate reading a dataset from writing its records. A transaction protects a batch when an invalid row follows good ones. A uniqueness rule for a pair makes the batch consistent with the schema.\n\n## Try it\n\nRead item,location,quantity CSV records into the stock table as one atomic batch. Return the count and raise an error if any quantity is invalid.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport csv\nfrom io import StringIO\nsample = StringIO(\"item,quantity\\nbolts,4\\n\")\nprint(next(csv.DictReader(sample))[\"quantity\"])\n```",
+      "task": "Read item,location,quantity CSV records into the stock table as one atomic batch. Return the count and raise an error if any quantity is invalid.",
+      "starter": "import sqlite3\n\ndef load_stock(db, source):\n    raise NotImplementedError\n",
+      "solution": "import sqlite3\n\ndef load_stock(db, source):\n    import csv\n    rows = [(r[\"item\"], r[\"location\"], int(r[\"quantity\"])) for r in csv.DictReader(source)]\n    db.execute(\"SAVEPOINT stock_load\")\n    try:\n        db.executemany(\"INSERT OR ABORT INTO stock(item, location, quantity) VALUES (?,?,?)\", rows)\n    except sqlite3.Error:\n        db.execute(\"ROLLBACK TO stock_load\")\n        raise\n    finally:\n        db.execute(\"RELEASE stock_load\")\n    return len(rows)\n",
+      "checks": [
+        {
+          "name": "Inserts valid stock and parses integers",
+          "code": "from io import StringIO; db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE stock(item,location,quantity INTEGER CHECK(quantity>=0),PRIMARY KEY(item,location))'); assert load_stock(db,StringIO('item,location,quantity\\na,b,2\\na,c,1\\n'))==2 and db.execute('SELECT sum(quantity) FROM stock').fetchone()==(3,)"
+        },
+        {
+          "name": "Rolls back a failing batch",
+          "code": "from io import StringIO; db=sqlite3.connect(':memory:'); db.execute('CREATE TABLE stock(item,location,quantity INTEGER CHECK(quantity>=0),PRIMARY KEY(item,location))')\ntry:\n    load_stock(db,StringIO('item,location,quantity\\na,b,2\\na,c,-1\\n'))\nexcept sqlite3.IntegrityError:\n    assert db.execute('SELECT * FROM stock').fetchall()==[]\nelse:\n    raise AssertionError('A negative quantity must fail')"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "from io import StringIO; db=sqlite3.connect(\":memory:\"); db.execute(\"CREATE TABLE stock(item,location,quantity)\"); assert load_stock(db,StringIO(\"item,location,quantity\\n\"))==0"
+        }
+      ],
+      "hints": [
+        "Try an invalid second row and confirm the first row did not survive.",
+        "Parse first, then use executemany inside a savepoint.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "This loader is suitable for a tested local API backed by the same database."
     }
   ]
 }

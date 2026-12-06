@@ -21,10 +21,10 @@ export const learnTracks: readonly LearnTrack[] = [
     courses: ["first-steps", "foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"] },
   { id: "web", title: "Web, data & APIs", short: "Web & data", icon: "globe", accent: "#5FD6A8",
     blurb: "HTTP and APIs, validation, files and formats, and tests for real components.",
-    courses: ["web", "data", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"] },
+    courses: ["web", "data", "applied-numpy", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"] },
   { id: "ml", title: "Machine learning", short: "ML", icon: "brain", accent: "#B79CFF",
     blurb: "The mathematics, PyTorch, honest evaluation and the path to production.",
-    courses: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "robust-ml-engineering"] },
+    courses: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "computer-vision", "robust-ml-engineering"] },
   { id: "ai", title: "AI & transformers", short: "AI", icon: "sparkles", accent: "#FF7A70",
     blurb: "Language models from the inside, retrieval, tools, transformers and fine-tuning.",
     courses: ["llm", "ai", "ai-building-blocks", "ai-production", "ai-systems", "transformer-engineering", "finetuning-projects", "alignment-engineering"] },
@@ -42,7 +42,7 @@ export const learnTracks: readonly LearnTrack[] = [
 /** A course's own icon. A course without one takes the icon of its track. */
 const courseIcons: Record<string, LearnIconName> = {
   "first-steps": "play", foundations: "terminal", deeper: "layers", "clean-code": "braces", testing: "checks", tools: "toolbox", architecture: "diagram", async: "split", "python-runtime": "cpu", "python-systems": "database",
-  web: "server", data: "table", sqlite: "database", pydantic: "shield-check", "fastapi-httpx": "exchange", "data-formats": "file", "data-practice": "funnel", "testing-practice": "clipboard-check", "reliable-python": "refresh",
+  web: "server", data: "table", "applied-numpy": "table", "computer-vision": "brain", sqlite: "database", pydantic: "shield-check", "fastapi-httpx": "exchange", "data-formats": "file", "data-practice": "funnel", "testing-practice": "clipboard-check", "reliable-python": "refresh",
   math: "sigma", ml: "flame", "ml-practice": "scatter", "ml-evaluation": "bars", "ml-statistics": "distribution", "ml-production": "box", "ml-systems": "workflow", "deep-learning-practice": "loss-curve", "pytorch-training": "dumbbell", "robust-ml-engineering": "error-bars",
   llm: "tokens", ai: "chat", "ai-building-blocks": "blocks", "ai-production": "lock", "ai-systems": "nodes", "transformer-engineering": "attention", "finetuning-projects": "sliders", "alignment-engineering": "scale",
   algorithms: "tree", "algorithm-patterns": "steps", "senior-projects": "flag",

@@ -1054,6 +1054,34 @@
       "lab": "torchmoeproject",
       "variant": "practice",
       "contract": "same"
+    },
+    {
+      "id": "sqlite-query-plan@sqlitequeryplan",
+      "lesson": "sqlite-query-plan",
+      "lab": "sqlitequeryplan",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "sqlite-covering-index@sqliteindexcost",
+      "lesson": "sqlite-covering-index",
+      "lab": "sqliteindexcost",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "sqlite-locking@sqlitetransaction",
+      "lesson": "sqlite-locking",
+      "lab": "sqlitetransaction",
+      "variant": "practice",
+      "contract": "same"
+    },
+    {
+      "id": "sqlite-fk-rollback@sqlitefkrollback",
+      "lesson": "sqlite-fk-rollback",
+      "lab": "sqlitefkrollback",
+      "variant": "practice",
+      "contract": "same"
     }
   ]
 }

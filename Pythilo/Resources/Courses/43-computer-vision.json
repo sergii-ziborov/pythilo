@@ -1,0 +1,237 @@
+{
+  "id": "computer-vision",
+  "title": "Computer vision with image tensors",
+  "summary": "Work with image layouts and local filters, train a small classifier and verify held-out predictions and inference agreement.",
+  "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "applied-numpy",
+    "ml"
+  ],
+  "lessons": [
+    {
+      "id": "vision-image-tensors",
+      "title": "Convert pixels to a channel-first tensor",
+      "task": "Convert an HWC NumPy RGB image of bytes to float32 CHW, divided by 255.",
+      "body": "## Idea\n\nImages often arrive as height, width and channel arrays of bytes. Most convolution layers in PyTorch accept a batch with channels before height and width. Change the dtype before scaling to the interval from zero to one.\n\n## Try it\n\nConvert an HWC NumPy RGB image of bytes to float32 CHW, divided by 255.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\nimage = np.zeros((5, 7, 3), dtype=np.uint8)\nprint(np.moveaxis(image, -1, 0).shape)\n```",
+      "starter": "def chw(image):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef chw(image):\n    return np.moveaxis(image.astype(np.float32) / 255, -1, 0)\n",
+      "checks": [
+        {
+          "name": "Keeps channel order",
+          "code": "import numpy as np; x=chw(np.array([[[255,0,128],[0,255,0]]],dtype=np.uint8)); assert x.shape==(3,1,2) and x.dtype==np.float32 and np.isclose(x[2,0,0],128/255) and x[1,0,1]==1"
+        },
+        {
+          "name": "All channels have the same spatial grid",
+          "code": "import numpy as np; assert chw(np.zeros((2,4,3),dtype=np.uint8)).shape==(3,2,4)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np; x=chw(np.full((2,2,3),255,dtype=np.uint8)); assert np.all(x==1)"
+        }
+      ],
+      "hints": [
+        "Check both dtype and layout before passing a frame into a model.",
+        "Move the last axis to the front after conversion.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Images often arrive as height, width and channel arrays of bytes. Most convolution layers in PyTorch accept a batch with channels before height and width. Change the dtype before scaling to the interval from zero to one."
+    },
+    {
+      "id": "vision-grayscale",
+      "title": "Weight the RGB channels to form luminance",
+      "task": "Return one luminance plane from a CHW RGB array, with weights .2126, .7152 and .0722.",
+      "body": "## Idea\n\nGrayscale uses one value per pixel. RGB values contribute differently to perceived brightness, so use explicit weights. This exercise works in the given numeric RGB space and omits gamma conversion.\n\n## Try it\n\nReturn one luminance plane from a CHW RGB array, with weights .2126, .7152 and .0722.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nr, g, b = 0.2, 0.5, 0.9\nprint(round(.2126*r + .7152*g + .0722*b, 3))\n```",
+      "starter": "def grayscale(rgb):\n    raise NotImplementedError\n",
+      "solution": "def grayscale(rgb):\n    r, g, b = rgb\n    return 0.2126*r + 0.7152*g + 0.0722*b\n",
+      "checks": [
+        {
+          "name": "Green is brighter than blue",
+          "code": "import numpy as np; x=grayscale(np.eye(3).reshape(3,1,3)); assert x.shape==(1,3) and np.allclose(x,[[.2126,.7152,.0722]])"
+        },
+        {
+          "name": "White stays white",
+          "code": "import numpy as np; assert np.allclose(grayscale(np.ones((3,2,2))),1)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np; assert np.allclose(grayscale(np.zeros((3,2,3))),0)"
+        }
+      ],
+      "hints": [
+        "Test a pixel with only one populated channel for each color.",
+        "Unpack the first axis into three planes.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Grayscale uses one value per pixel. RGB values contribute differently to perceived brightness, so use explicit weights. This exercise works in the given numeric RGB space and omits gamma conversion."
+    },
+    {
+      "id": "vision-correlation",
+      "title": "Apply one valid image filter",
+      "task": "Cross-correlate a two-dimensional image and a kernel that fits inside it, with stride one and no padding.",
+      "body": "## Idea\n\nPyTorch Conv2d uses cross-correlation: it multiplies a local window by a kernel without flipping it. Valid padding keeps only positions where the whole kernel lies inside the image.\n\n## Try it\n\nCross-correlate a two-dimensional image and a kernel that fits inside it, with stride one and no padding.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\nwindow = np.array([[2, 3], [4, 5]])\nfilter_ = np.array([[1, 0], [0, -1]])\nprint((window * filter_).sum())\n```",
+      "starter": "def correlate(image, kernel):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef correlate(image, kernel):\n    patches = np.lib.stride_tricks.sliding_window_view(image, kernel.shape)\n    return (patches * kernel).sum(axis=(-2, -1))\n",
+      "checks": [
+        {
+          "name": "Does not flip the kernel",
+          "code": "import numpy as np; assert correlate(np.arange(6).reshape(2,3),np.array([[2,0]])).tolist()==[[0,2],[6,8]]"
+        },
+        {
+          "name": "Handles a vertical kernel",
+          "code": "import numpy as np; assert correlate(np.arange(6).reshape(2,3),np.array([[0],[1]])).tolist()==[[3,4,5]]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np; assert correlate(np.array([[1,3],[5,7]]),np.ones((2,2))).tolist()==[[16]]"
+        }
+      ],
+      "hints": [
+        "Use an asymmetric filter to distinguish correlation from a flipped convolution.",
+        "The last two axes of the windows span each kernel.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "PyTorch Conv2d uses cross-correlation: it multiplies a local window by a kernel without flipping it. Valid padding keeps only positions where the whole kernel lies inside the image."
+    },
+    {
+      "id": "vision-augmentation",
+      "title": "Avoid leaking augmented samples across splits",
+      "task": "For a CHW image, return an independent copy, flipping the width axis when the given generator returns a value below .5.",
+      "body": "## Idea\n\nAugmentation derives an example from another example. Related views must stay within the same split. A flip along width preserves channels but can change labels for tasks where direction matters.\n\n## Try it\n\nFor a CHW image, return an independent copy, flipping the width axis when the given generator returns a value below .5.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.arange(5).reshape(1, 1, 5)\nprint(a[..., ::-1].tolist())\n```",
+      "starter": "def training_view(image, rng):\n    raise NotImplementedError\n",
+      "solution": "def training_view(image, rng):\n    return (image[..., ::-1] if rng.random() < .5 else image).copy()\n",
+      "checks": [
+        {
+          "name": "Flips width and does not alias input",
+          "code": "import numpy as np; rng=type(\"R\",(),{\"random\":lambda self:.2})(); data=np.arange(6).reshape(1,2,3); view=training_view(data,rng); assert view.tolist()==[[[2,1,0],[5,4,3]]] and not np.shares_memory(view,data)"
+        },
+        {
+          "name": "Keeps orientation above the threshold",
+          "code": "import numpy as np; rng=type(\"R\",(),{\"random\":lambda self:.5})(); a=np.arange(6).reshape(1,2,3); assert np.array_equal(training_view(a,rng),a)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np; rng=type(\"R\",(),{\"random\":lambda self:1.0})(); a=np.zeros((3,2,5)); assert not np.shares_memory(a,training_view(a,rng))"
+        }
+      ],
+      "hints": [
+        "Inspect the generator threshold without making an actual random decision in the check.",
+        "A negative step on the last axis gives a flipped view. Copy it before returning it.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Augmentation derives an example from another example. Related views must stay within the same split. A flip along width preserves channels but can change labels for tasks where direction matters."
+    },
+    {
+      "id": "vision-tiny-cnn",
+      "title": "Make logits for a batch of grayscale images",
+      "task": "Build a PyTorch network with a 1→4 convolution, ReLU, adaptive spatial pooling, flattening and a 4→2 linear layer.",
+      "body": "## Idea\n\nA small convolution can detect local patterns, and spatial pooling summarizes where a feature fired. A classifier head expects one feature vector per image. Return logits because the loss computes its own log-softmax.\n\n## Try it\n\nBuild a PyTorch network with a 1→4 convolution, ReLU, adaptive spatial pooling, flattening and a 4→2 linear layer.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport torch\nfrom torch import nn\nx = torch.zeros(2, 1, 5, 7)\nprint(nn.Conv2d(1, 4, 3, padding=1)(x).shape)\n```",
+      "starter": "def make_model():\n    raise NotImplementedError\n",
+      "solution": "from torch import nn\n\ndef make_model():\n    return nn.Sequential(\n        nn.Conv2d(1, 4, 3, padding=1), nn.ReLU(),\n        nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(), nn.Linear(4, 2),\n    )\n",
+      "checks": [
+        {
+          "name": "Produces two trainable logits per image",
+          "code": "import torch; net=make_model(); out=net(torch.zeros(3,1,8,11)); assert out.shape==(3,2); out.sum().backward(); assert net[0].weight.grad is not None"
+        },
+        {
+          "name": "Uses spatially flexible pooling",
+          "code": "import torch; net=make_model(); assert net(torch.rand(2,1,5,7)).shape==(2,2)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import torch; a=make_model(); p=a(torch.zeros(1,1,6,6)); assert torch.isfinite(p).all() and any(x.requires_grad for x in a.parameters())"
+        }
+      ],
+      "hints": [
+        "Check intermediate shapes from convolution through flattening.",
+        "AdaptiveAvgPool2d((1, 1)) returns one value per channel.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A small convolution can detect local patterns, and spatial pooling summarizes where a feature fired. A classifier head expects one feature vector per image. Return logits because the loss computes its own log-softmax."
+    },
+    {
+      "id": "vision-heldout",
+      "title": "Count mistakes on held-out images",
+      "task": "Return a k by k confusion matrix from aligned true and predicted labels in 0 through k − 1.",
+      "body": "## Idea\n\nAccuracy hides which classes were confused. A confusion matrix uses rows for actual labels and columns for predictions. Count only examples from a split that did not tune weights or choose settings.\n\n## Try it\n\nReturn a k by k confusion matrix from aligned true and predicted labels in 0 through k − 1.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([0, 0, 1])\np = np.array([1, 1, 1])\ncounts = np.bincount(a*2+p, minlength=4)\nprint(counts.reshape(2, 2))\n```",
+      "starter": "def confusion(actual, predicted, k):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef confusion(actual, predicted, k):\n    return np.bincount(actual*k + predicted, minlength=k*k).reshape(k,k)\n",
+      "checks": [
+        {
+          "name": "Preserves row and column orientation",
+          "code": "import numpy as np; assert confusion(np.array([0,0,1]),np.array([1,1,1]),3).tolist()==[[0,2,0],[0,1,0],[0,0,0]]"
+        },
+        {
+          "name": "Handles an empty slice",
+          "code": "import numpy as np; a=np.array([],dtype=int); assert confusion(a,a,2).tolist()==[[0,0],[0,0]]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np; matrix=confusion(np.array([1,1,2]),np.array([1,2,1]),3); assert matrix.sum()==3 and matrix[1,1]==1"
+        }
+      ],
+      "hints": [
+        "Use one set of labels with deliberately unequal off-diagonal counts.",
+        "Encode an (actual, predicted) pair into a single bin.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Accuracy hides which classes were confused. A confusion matrix uses rows for actual labels and columns for predictions. Count only examples from a split that did not tune weights or choose settings."
+    },
+    {
+      "id": "vision-weights",
+      "title": "Save only model state and reload into a fresh model",
+      "task": "Save a state_dict to path, then reload into a fresh model created with make_model(). Return it in evaluation mode.",
+      "body": "## Idea\n\nInference should be tested with a new model instance. A state dictionary contains the learned parameters and buffers, while the model-building function defines the architecture. Use a weights-only load and switch to evaluation mode.\n\n## Try it\n\nSave a state_dict to path, then reload into a fresh model created with make_model(). Return it in evaluation mode.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport torch\nfrom torch import nn\nmodel = nn.Linear(3, 2)\nprint(sorted(model.state_dict()))\n```",
+      "starter": "def reload_model(model, make_model, path):\n    raise NotImplementedError\n",
+      "solution": "import torch\n\ndef reload_model(model, make_model, path):\n    torch.save(model.state_dict(), path)\n    loaded = make_model()\n    loaded.load_state_dict(torch.load(path, map_location=\"cpu\", weights_only=True))\n    return loaded.eval()\n",
+      "checks": [
+        {
+          "name": "Fresh evaluation model preserves learned logits",
+          "code": "import torch; from tempfile import TemporaryDirectory; from pathlib import Path\nwith TemporaryDirectory() as folder:\n    make=lambda:torch.nn.Sequential(torch.nn.Linear(2,2),torch.nn.Dropout(.5)); model=make(); sample=torch.ones(3,2); expected=model.eval()(sample); loaded=reload_model(model,make,Path(folder)/\"model.pt\"); assert loaded is not model and not loaded.training and torch.allclose(loaded(sample),expected)"
+        },
+        {
+          "name": "Reloads updated weights",
+          "code": "import torch; from tempfile import TemporaryDirectory; from pathlib import Path\nwith TemporaryDirectory() as folder:\n    make=lambda:torch.nn.Linear(1,1); m=make(); torch.nn.init.constant_(m.weight,3); assert reload_model(m,make,Path(folder)/\"m.pt\").weight.item()==3"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import torch; from tempfile import TemporaryDirectory; from pathlib import Path\nwith TemporaryDirectory() as folder:\n    make=lambda:torch.nn.Linear(2,2); m=make(); p=Path(folder)/\"state.pt\"; r=reload_model(m,make,p); assert p.is_file() and r.bias is not m.bias"
+        }
+      ],
+      "hints": [
+        "Check that dropout is in evaluation mode after loading.",
+        "Instantiate a new model before loading its state dictionary.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Inference should be tested with a new model instance. A state dictionary contains the learned parameters and buffers, while the model-building function defines the architecture. Use a weights-only load and switch to evaluation mode."
+    },
+    {
+      "id": "vision-coreml-agreement",
+      "title": "Find the worst difference between two inference runs",
+      "task": "Return the maximum absolute difference between two equal-shaped arrays of finite logits. Return zero for an empty batch.",
+      "body": "## Idea\n\nCompare a converted model with the training framework on a held-out batch. Compare all logits, check that inputs follow the same normalization and layout, and state a tolerance. On-device Core ML inference uses an imported Core ML model.\n\n## Try it\n\nReturn the maximum absolute difference between two equal-shaped arrays of finite logits. Return zero for an empty batch.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([1., 3., 5.])\nb = np.array([1., 4., 3.])\nprint(np.abs(a - b).max())\n```",
+      "starter": "def worst_difference(reference, converted):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef worst_difference(reference, converted):\n    if reference.shape != converted.shape:\n        raise ValueError(\"Shapes differ\")\n    return float(np.abs(reference - converted).max(initial=0))\n",
+      "checks": [
+        {
+          "name": "Compares the whole batch",
+          "code": "import numpy as np; assert worst_difference(np.array([[2.,3.],[1.,4.]]),np.array([[2.,3.],[4.,2.]]))==3"
+        },
+        {
+          "name": "Handles an empty batch",
+          "code": "import numpy as np; assert worst_difference(np.empty((0,2)),np.empty((0,2)))==0"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import numpy as np\ntry:\n    worst_difference(np.zeros((2,1)),np.zeros((1,2)))\nexcept ValueError:\n    pass\nelse:\n    assert False, (\"Reject mismatched shapes\")"
+        }
+      ],
+      "hints": [
+        "A small maximum means every output element is within tolerance.",
+        "Reduce across all elements after taking the absolute value.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Compare a converted model with the training framework on a held-out batch. Compare all logits, check that inputs follow the same normalization and layout, and state a tolerance. On-device Core ML inference uses an imported Core ML model."
+    }
+  ]
+}

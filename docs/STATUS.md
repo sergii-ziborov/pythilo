@@ -1319,3 +1319,33 @@ submitted: submission `864e3530-4a64-42b5-8b23-07e042c7075c`, `WAITING_FOR_REVIE
 14:01 UTC on 3 December 2026. The two custom product pages still say "478 lessons"; their
 text can change only with a new page version and its screenshots, left for later. The home
 page's `softwareVersion` stays 1.2 until 1.3 is on sale.
+
+## Pythilo 1.4
+
+- MCP file tools check every project-relative path component, reject links and binary
+  replacements, and require the current revision before editing existing text. A local
+  connection starts read-only, expires after 30 minutes and describes its HTTP transport.
+  The open lesson can be shared with its own read, edit and check permissions.
+- SQLite column changes copy with conflict-abort semantics and verify row counts, IDs
+  and foreign keys before committing. Schema reads use complete metadata. SQL export
+  takes a consistent read snapshot and replaces the output file after success. Exports
+  preserve row IDs and distinguish normal tables from FTS shadow tables. Use a SQLite
+  snapshot for virtual tables the SQL exporter cannot reproduce.
+- A blank lesson draft survives reopening. A stale lesson revision cannot replace the
+  current draft. On iOS and the site, Learn exports progress and drafts as a versioned
+  JSON file, previews imports, and keeps imported draft copies alongside existing work.
+- Notebooks keep their own Python main modules. The offline `pythilo.plot` package
+  outputs PNG charts and a bounded array summary. The new project templates cover
+  CSV → SQLite → FastAPI, BFS → Graph Explorer → debugger and pytest, and
+  NumPy → PyTorch → held-out inference comparison. Core ML conversion uses
+  `convert.py` on a Mac and inference runs on iOS with the returned model.
+- Learn adds 12 Applied NumPy lessons, 8 computer vision lessons, and 12 lessons
+  and four Labs on SQLite. Existing lesson IDs remain stable. The signed app pins
+  69 packs for 630 exercises including 100 interview tasks. There are 140 Labs,
+  of which 78 run in the browser.
+
+Verification includes 122 site tests, TypeScript, the 853-page production build,
+the local site smoke test and a browser run at phone width. The browser restored a
+blank draft after reload, previewed and merged a transfer, and exported the same
+data with validated hashes. Swift and TypeScript decoded each other's transfer
+files. The inventory API and route finder template tests passed separately.

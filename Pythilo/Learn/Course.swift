@@ -92,6 +92,56 @@ final class CourseLibrary {
         passedRevisions = completions.revisions
     }
 
+    func exportLearn() throws -> Data {
+        let store = LessonDraftStore.standard
+        let completions = LessonCompletions(defaults: defaults)
+        let entries = try courses.flatMap { course in
+            try course.lessons.compactMap { lesson -> LearnTransfer.Entry? in
+                let passed = completions.passedRevision(lesson.id)
+                let drafts = try store.transferDrafts(lesson.id)
+                guard passed != nil || !drafts.isEmpty else { return nil }
+                return .init(course: course.id, lesson: lesson.id, passed: passed, drafts: drafts)
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        let data = try encoder.encode(LearnTransfer(format: "pythilo.learn", version: 1, lessons: entries))
+        guard data.count <= LearnTransfer.maximumBytes else { throw LearnTransfer.Invalid.file }
+        return data
+    }
+
+    @discardableResult
+    func mergeLearn(_ transfer: LearnTransfer, apply: Bool) throws -> LearnTransfer.Preview {
+        let store = LessonDraftStore.standard
+        let completions = LessonCompletions(defaults: defaults)
+        let known = Set(courses.flatMap { course in course.lessons.map { "\(course.id)/\($0.id)" } })
+        var plan = LearnTransfer.Preview()
+        var passes: [String: Int] = [:]
+        var hashes: [String: Set<String>] = [:]
+        for entry in transfer.lessons {
+            guard known.contains("\(entry.course)/\(entry.lesson)") else { plan.unavailable += 1; continue }
+            if let passed = entry.passed, passed > (completions.passedRevision(entry.lesson) ?? 0) {
+                passes[entry.lesson] = max(passed, passes[entry.lesson] ?? 0)
+            }
+            if hashes[entry.lesson] == nil {
+                hashes[entry.lesson] = Set(try store.transferDrafts(entry.lesson).map { "\($0.revision):\($0.sha256)" })
+            }
+            for draft in entry.drafts {
+                let identity = "\(draft.revision):\(draft.sha256)"
+                guard hashes[entry.lesson, default: []].insert(identity).inserted else { continue }
+                if apply { try store.keep(draft.code, lessonID: entry.lesson, revision: draft.revision) }
+                plan.drafts += 1
+            }
+        }
+        plan.passes = passes.count
+        if apply {
+            for (lesson, revision) in passes { completions.record(lesson, revision: revision) }
+            completed = completions.lessons
+            passedRevisions = completions.revisions
+        }
+        return plan
+    }
+
     /// Passed, but at an earlier revision of the lesson's task. It still counts as done.
     func passedEarlierVersion(_ lesson: Lesson) -> Bool {
         completed.contains(lesson.id) && (passedRevisions[lesson.id] ?? 1) < lesson.currentRevision

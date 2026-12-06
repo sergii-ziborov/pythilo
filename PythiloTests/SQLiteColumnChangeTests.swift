@@ -35,6 +35,59 @@ final class SQLiteColumnChangeTests: XCTestCase {
         SQLiteColumnDraft(existing: try XCTUnwrap(try database.columns(of: table).first { $0.name == column }))
     }
 
+    func testConflictingAffinityRollsBackBothConflictPolicies() throws {
+        let db = try makeDatabase("""
+            CREATE TABLE ignored (id TEXT UNIQUE ON CONFLICT IGNORE);
+            INSERT INTO ignored VALUES ('1'), ('01');
+            CREATE TABLE replaced (id TEXT UNIQUE ON CONFLICT REPLACE);
+            INSERT INTO replaced VALUES ('1'), ('01');
+            """)
+        for name in ["ignored", "replaced"] {
+            let selected = try table(db, name)
+            let before = try db.execute("SELECT rowid, id FROM \(name) ORDER BY rowid").rows
+            let old = try draft(db, name, "id")
+            var new = old
+            new.type = "INTEGER"
+            for keep in [false, true] {
+                XCTAssertThrowsError(try db.changeColumn(table: selected, column: "id", from: old, to: new, keep: keep))
+                XCTAssertEqual(try db.execute("SELECT rowid, id FROM \(name) ORDER BY rowid").rows, before)
+                XCTAssertEqual(try scalar(db, "PRAGMA foreign_keys"), .integer(1))
+            }
+        }
+    }
+
+    func testManyTriggersAndRowIDVariantsSurviveRebuild() throws {
+        let db = try makeDatabase("""
+            CREATE TABLE inline_key (id INTEGER PRIMARY KEY DESC, amount TEXT);
+            INSERT INTO inline_key (rowid, id, amount) VALUES (8, 1, '3'), (22, 2, '4');
+            CREATE TABLE table_key (id INTEGER, amount TEXT, PRIMARY KEY (id DESC));
+            INSERT INTO table_key VALUES (8, '3'), (22, '4');
+            """)
+        for number in 0...1000 {
+            _ = try db.execute("CREATE TRIGGER t\(number) AFTER UPDATE ON inline_key BEGIN SELECT 1; END")
+        }
+        for name in ["inline_key", "table_key"] {
+            let old = try draft(db, name, "amount")
+            var new = old
+            new.type = "INTEGER"
+            try db.changeColumn(table: table(db, name), column: "amount", from: old, to: new, keep: true)
+            XCTAssertEqual(try db.execute("SELECT rowid FROM \(name) ORDER BY rowid").rows, [[.integer(8)], [.integer(22)]])
+        }
+        XCTAssertEqual(try scalar(db, "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger'"), .integer(1001))
+    }
+
+    func testRebuildAndRenameTargetMainWithATemporaryNamesake() throws {
+        let db = try makeDatabase("CREATE TABLE notes(label TEXT); INSERT INTO notes(rowid, label) VALUES(8, '7');")
+        _ = try db.execute("CREATE TEMP TABLE notes (label TEXT); INSERT INTO temp.notes VALUES ('unchanged');")
+        let old = try draft(db, "notes", "label")
+        var new = old
+        new.name = "value"
+        new.type = "INTEGER"
+        try db.changeColumn(table: table(db, "notes"), column: "label", from: old, to: new, keep: true)
+        XCTAssertEqual(try db.execute("SELECT rowid, value FROM main.notes").rows, [[.integer(8), .integer(7)]])
+        XCTAssertEqual(try db.execute("SELECT label FROM temp.notes").rows, [[.text("unchanged")]])
+    }
+
     // MARK: Reading CREATE TABLE
 
     func testColumnsAreFoundWithTheirRulesAsWritten() throws {
@@ -119,12 +172,13 @@ final class SQLiteColumnChangeTests: XCTestCase {
         XCTAssertEqual(tried.notNumbers, 1, "'free' stays text")
         XCTAssertEqual(tried.examples.first, "'9.5' → 9.5")
         XCTAssertTrue(tried.summary.hasPrefix("2 values are converted, such as '9.5' → 9.5. 1 is not a number"), tried.summary)
-        XCTAssertTrue(tried.script.contains("ALTER TABLE books RENAME TO books_old;"), tried.script)
+        XCTAssertTrue(tried.script.contains("ALTER TABLE main.books RENAME TO \"books_old\";"), tried.script)
         XCTAssertTrue(tried.script.contains("PRAGMA foreign_keys = OFF;"), tried.script)
         XCTAssertEqual(try database.columns(of: "books").first { $0.name == "price" }?.type, "TEXT", "a try is rolled back")
 
-        let kept = try database.changeColumn(table: books, column: "price", from: old, to: new, keep: true)
-        XCTAssertEqual(kept, tried, "the try said what the change does")
+        let kept = try database.changeColumn(table: books, column: "price", from: old, to: new, keep: true, preview: tried)
+        XCTAssertEqual(kept.script, tried.script)
+        XCTAssertEqual(kept.summary, tried.summary, "the preview describes what was saved")
         XCTAssertEqual(try database.columns(of: "books").first { $0.name == "price" }?.type, "REAL")
         XCTAssertEqual(try scalar(database, "SELECT typeof(price) FROM books WHERE id = 2"), .text("real"))
         XCTAssertEqual(try scalar(database, "SELECT count(*) FROM reviews"), .integer(2), "rows that point to the table are not cascaded away")
@@ -169,7 +223,7 @@ final class SQLiteColumnChangeTests: XCTestCase {
         var optional = required
         optional.notNull = false
         optional.defaultKind = .none
-        try database.changeColumn(table: tasks, column: "done", from: required, to: optional, keep: true)
+        try database.changeColumn(table: table(database, "tasks"), column: "done", from: required, to: optional, keep: true)
         let optionalSQL = try table(database, "tasks").sql
         XCTAssertTrue(optionalSQL.contains("done INTEGER)"), optionalSQL)
         _ = try database.execute("INSERT INTO tasks (title) VALUES ('d')")
@@ -184,7 +238,7 @@ final class SQLiteColumnChangeTests: XCTestCase {
         new.name = "num"
         new.type = "INTEGER"
         let change = try database.changeColumn(table: notes, column: "n", from: old, to: new, keep: true)
-        XCTAssertTrue(change.script.contains("ALTER TABLE notes RENAME COLUMN n TO num;"), change.script)
+        XCTAssertTrue(change.script.contains("ALTER TABLE main.\"notes\" RENAME COLUMN \"n\" TO \"num\";"), change.script)
         XCTAssertEqual(try database.columns(of: "notes").map(\.name), ["body", "num"])
         XCTAssertEqual(try database.execute("SELECT rowid, num, typeof(num) FROM notes ORDER BY rowid").rows, [
             [.integer(2), .integer(2), .text("integer")],
@@ -227,7 +281,7 @@ final class SQLiteColumnChangeTests: XCTestCase {
         renamed.name = "b"
         let change = try database.changeColumn(table: t, column: "a", from: old, to: renamed, keep: true)
         XCTAssertFalse(change.rebuilt)
-        XCTAssertEqual(change.script, "ALTER TABLE t RENAME COLUMN a TO b;")
+        XCTAssertEqual(change.script, "ALTER TABLE main.\"t\" RENAME COLUMN \"a\" TO \"b\";")
         _ = try database.execute("ROLLBACK")
         XCTAssertEqual(try database.columns(of: "t").map(\.name), ["a"], "the rename was part of the open transaction")
     }

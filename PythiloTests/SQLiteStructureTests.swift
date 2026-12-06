@@ -276,6 +276,46 @@ final class SQLiteStructureTests: XCTestCase {
         XCTAssertTrue(only.contains("CREATE TRIGGER stamp"), "with its triggers")
     }
 
+    func testDumpPreservesRowIDsAndOrdinaryTablesNearFTSShadowNames() throws {
+        let source = try makeDatabase("""
+            CREATE TABLE sqliteX (value BLOB);
+            INSERT INTO sqliteX (rowid, value) VALUES (8, X'00FF'), (22, X'CA');
+            CREATE VIRTUAL TABLE docs USING fts5(body);
+            INSERT INTO docs (rowid, body) VALUES (22, 'find this document');
+            CREATE TABLE docs_archive (value TEXT);
+            INSERT INTO docs_archive VALUES ('ordinary table');
+            """)
+        _ = try source.execute("PRAGMA journal_mode = WAL")
+        _ = try source.execute("UPDATE sqliteX SET value = X'CA' WHERE rowid = 22")
+        XCTAssertEqual(Set(try source.tables().map(\.name)), Set(["sqliteX", "docs", "docs_archive"]))
+        let sql = root.appending(path: "export.sql")
+        XCTAssertEqual(try source.dumpSQL(to: sql), 4)
+        let copy = try makeDatabase(name: "copy.sqlite")
+        _ = try copy.importSQL(String(contentsOf: sql, encoding: .utf8))
+        XCTAssertEqual(try copy.execute("SELECT rowid, hex(value) FROM sqliteX ORDER BY rowid").rows,
+                       [[.integer(8), .text("00FF")], [.integer(22), .text("CA")]])
+        XCTAssertEqual(try scalar(copy, "SELECT rowid FROM docs WHERE docs MATCH 'document'"), .integer(22))
+        XCTAssertEqual(try scalar(copy, "SELECT value FROM docs_archive"), .text("ordinary table"))
+        _ = try source.execute("CREATE VIRTUAL TABLE contentless USING fts5(body, content='')")
+        let previous = try Data(contentsOf: sql)
+        XCTAssertThrowsError(try source.dumpSQL(to: sql))
+        XCTAssertEqual(try Data(contentsOf: sql), previous)
+    }
+
+    func testInsertRowsAbortsInsteadOfReplacingAnExistingRow() throws {
+        let db = try makeDatabase("""
+            CREATE TABLE data (key TEXT UNIQUE ON CONFLICT REPLACE, value TEXT);
+            INSERT INTO data VALUES ('key', 'original');
+            """)
+        let rows: [[SQLiteValue]] = [[.text("fresh"), .text("added")], [.text("key"), .text("replacement")]]
+        XCTAssertThrowsError(try db.insertRows(table: "data", columns: ["key", "value"], rows: rows, skippingConflicts: false))
+        XCTAssertEqual(try db.execute("SELECT * FROM data").rows, [[.text("key"), .text("original")]])
+        let skipped = try db.insertRows(table: "data", columns: ["key", "value"], rows: rows, skippingConflicts: true)
+        XCTAssertEqual(skipped.inserted, 1)
+        XCTAssertEqual(skipped.skipped, 1)
+        XCTAssertEqual(try scalar(db, "SELECT value FROM data WHERE key = 'key'"), .text("original"))
+    }
+
     func testAFailedImportKeepsNothing() throws {
         let database = try makeDatabase("CREATE TABLE t (x UNIQUE);")
         XCTAssertThrowsError(try database.importSQL("INSERT INTO t VALUES (1);\nINSERT INTO t VALUES (2);\nINSERT INTO t VALUES (1);")) { error in

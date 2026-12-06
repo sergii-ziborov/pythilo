@@ -12,15 +12,15 @@ const filter = (overrides = {}) => filterLabCatalog(cards, { query: '', section:
 test('one shared topic owns every app Lab, including the classic native catalog', () => {
   const native = readFileSync(new URL('../../Pythilo/UI/Labs/LabCatalog.swift', import.meta.url), 'utf8');
   const classic = [...native.matchAll(/LabInfo\(id: "([^"]+)"[^\n]*?section: \.(\w+)/g)].map(([,id]) => id);
-  assert.equal(labTopics.length, 19);
+  assert.equal(labTopics.length, 20);
   assert.deepEqual(Object.keys(labTopicAssignments).sort(), [...classic, ...allLabs.map(lab => lab.id)].sort());
-  assert.equal(new Set(labTopics.map(topic => topic.id)).size, 19);
+  assert.equal(new Set(labTopics.map(topic => topic.id)).size, 20);
   for (const lab of allLabs) assert.equal(labTopics.find(topic => topic.id === labTopicAssignments[lab.id])?.section, lab.section, lab.id);
 });
 
 test('PyTorch Labs remain readable on the site and never enter browser execution', () => {
-  assert.equal(allLabs.length, 114);
-  assert.equal(browserLabs.length, 74);
+  assert.equal(allLabs.length, 118);
+  assert.equal(browserLabs.length, 78);
   const native = allLabs.filter(lab => lab.runtime === 'pytorch');
   assert.equal(native.length, 40);
   assert.equal(native.filter(lab => lab.title.startsWith('Project:')).length, 16);
@@ -41,6 +41,6 @@ test('topic search finds concepts and combines with section and runtime filters'
   assert.equal(filter({ runtime: 'pytorch', section: 'Artificial intelligence' }).length, 20);
   assert.equal(filter({ query: 'rotary', runtime: 'browser' }).length, 0);
   assert.equal(filter({ query: 'does-not-exist' }).length, 0);
-  assert.equal(filter({ query: '   ' }).length, 114);
+  assert.equal(filter({ query: '   ' }).length, 118);
   assert.deepEqual(filter({ query: '  RoTaRy   geometry  ' }).map(lab => lab.id), ['torchrope']);
 });

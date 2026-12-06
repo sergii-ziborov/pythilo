@@ -280,7 +280,7 @@ final class FeatureGateTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(count, 598)
+        XCTAssertEqual(count, 630)
         XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
     }
 
@@ -343,7 +343,7 @@ final class FeatureGateTests: XCTestCase {
         let audit = try JSONSerialization.data(withJSONObject: ["count": count, "failures": failures], options: [.prettyPrinted])
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try audit.write(to: documents.appending(path: "reading-audit.json"))
-        XCTAssertEqual(count, 656)
+        XCTAssertEqual(count, 688)
         XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
     }
 
@@ -684,6 +684,9 @@ final class FeatureGateTests: XCTestCase {
         let host = MCPHost.shared
         host.start(project: project)
         try await waitUntil(timeout: 10) { host.isRunning }
+        XCTAssertEqual(host.grants[.edit] ?? .deny, .deny)
+        host.grants[.edit] = .allow
+        host.grants[.run] = .ask
         let token = host.token
         XCTAssertFalse(token.isEmpty)
 

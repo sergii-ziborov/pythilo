@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SQLite3
 
@@ -279,7 +280,7 @@ extension SQLiteDatabase {
         guard identity.isEditable, key.count == identity.keyExpressions.count else {
             throw SQLiteFailure(message: identity.readOnlyReason ?? "This row cannot be copied here.")
         }
-        let alias = SQLiteDDL.rowidAlias(columns: columns, withoutRowID: table.withoutRowID)
+        let alias = table.withoutRowID ? nil : try rowidAlias(of: table.name, columns: columns)
         let names = columns.filter { !$0.isGenerated && $0.name != alias }.map { Self.quote($0.name) }.joined(separator: ", ")
         let quoted = Self.quote(table.name)
         let sql = names.isEmpty
@@ -293,7 +294,7 @@ extension SQLiteDatabase {
     func insertRows(table: String, columns: [String], rows: [[SQLiteValue]], skippingConflicts: Bool) throws -> CSVImportResult {
         let handle = try connection()
         var outcome = CSVImportResult()
-        let verb = skippingConflicts ? "INSERT OR IGNORE" : "INSERT"
+        let verb = skippingConflicts ? "INSERT OR IGNORE" : "INSERT OR ABORT"
         let sql = columns.isEmpty
             ? "\(verb) INTO main.\(Self.quote(table)) DEFAULT VALUES"
             : "\(verb) INTO main.\(Self.quote(table)) (\(columns.map(Self.quote).joined(separator: ", "))) VALUES (\(Array(repeating: "?", count: columns.count).joined(separator: ", ")))"
@@ -329,15 +330,39 @@ extension SQLiteDatabase {
     @discardableResult
     func dumpSQL(tables only: [String]? = nil, to destination: URL) throws -> Int {
         let handle = try connection()
-        let schema = try execute("SELECT type, name, tbl_name, sql FROM main.sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid", limit: .max)
+        _ = try execute("SAVEPOINT pythilo_sql_export")
+        var reading = true
+        defer {
+            if reading {
+                _ = try? execute("ROLLBACK TO pythilo_sql_export")
+                _ = try? execute("RELEASE pythilo_sql_export")
+            }
+        }
+        let kinds = try tableKinds()
+        let schema = try metadata("""
+            SELECT type, name, tbl_name, sql FROM main.sqlite_schema
+            WHERE sql IS NOT NULL AND \(Self.userSchemaName) ORDER BY rowid
+            """)
         let wanted = only.map(Set.init)
-        let entries = schema.rows.map { (type: $0[0].display, name: $0[1].display, table: $0[2].display, sql: $0[3].display) }
-        let virtual = entries.filter { $0.type == "table" && $0.sql.range(of: #"^\s*CREATE\s+VIRTUAL"#, options: [.regularExpression, .caseInsensitive]) != nil }.map(\.name)
-        // A virtual table keeps its data in shadow tables it makes itself.
-        let isShadow: (String) -> Bool = { name in virtual.contains { name.hasPrefix($0 + "_") } }
+        let entries = schema.map { (type: $0[0].display, name: $0[1].display, table: $0[2].display, sql: $0[3].display) }
+        let tables = entries.filter { $0.type == "table" && kinds[$0.name] != "shadow" && (wanted?.contains($0.name) ?? true) }
+        for entry in tables where kinds[entry.name] == "virtual" {
+            let tokens = SQLiteCreateTable.tokens(Array(entry.sql))
+            let module = tokens.firstIndex { $0.kind == .word && $0.upper == "USING" }
+                .flatMap { tokens.dropFirst($0 + 1).first }
+                .map(SQLiteCreateTable.unquote)
+            let contentOption = zip(tokens, tokens.dropFirst()).contains {
+                SQLiteCreateTable.unquote($0.0).lowercased() == "content" && $0.1.isSymbol("=")
+            }
+            guard module?.lowercased() == "fts5", !contentOption else {
+                throw SQLiteFailure(message: "SQL export cannot reproduce the virtual table \(entry.name). Export a SQLite snapshot to keep it.")
+            }
+        }
 
-        FileManager.default.createFile(atPath: destination.path, contents: nil)
-        let file = try FileHandle(forWritingTo: destination)
+        let temporary = destination.deletingLastPathComponent().appending(path: ".pythilo-export-\(UUID().uuidString)")
+        try Data().write(to: temporary, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let file = try FileHandle(forWritingTo: temporary)
         defer { try? file.close() }
         var buffer = Data()
         func write(_ text: String) throws {
@@ -350,38 +375,58 @@ extension SQLiteDatabase {
 
         try write("PRAGMA foreign_keys = OFF;\nBEGIN TRANSACTION;\n")
         var written = 0
-        for entry in entries where entry.type == "table" && !isShadow(entry.name) && (wanted?.contains(entry.name) ?? true) {
+        for entry in tables {
             try write("\n" + entry.sql + ";\n")
-            let names = try columns(of: entry.name).filter { !$0.isGenerated }.map(\.name)
-            guard !names.isEmpty else { continue }
-            let list = names.map { SQLiteDDL.name($0) }.joined(separator: ", ")
-            let insert = "INSERT INTO \(SQLiteDDL.name(entry.name)) (\(list)) VALUES ("
+            let columns = try columns(of: entry.name)
+            let withoutRowID = try metadata("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?", bindings: [.text(entry.name)]).first?.first == .integer(1)
+            var fields = columns.filter { !$0.isGenerated }.map { Self.quote($0.name) }
+            if !withoutRowID, try rowidAlias(of: entry.name, columns: columns) == nil {
+                guard let rowid = Self.hiddenRowID(in: columns) else {
+                    throw SQLiteFailure(message: "\(entry.name) hides its rowid. Export a SQLite snapshot to keep its row identities.")
+                }
+                fields.insert(rowid, at: 0)
+            }
+            let list = fields.joined(separator: ", ")
+            let insert = "INSERT OR ABORT INTO \(SQLiteDDL.name(entry.name)) (\(list)) VALUES ("
             var statement: OpaquePointer?
-            let select = "SELECT \(names.map(Self.quote).joined(separator: ", ")) FROM main.\(Self.quote(entry.name))"
+            let select = "SELECT \(list) FROM main.\(Self.quote(entry.name))"
             guard sqlite3_prepare_v2(handle, select, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure(handle) }
             defer { sqlite3_finalize(statement) }
             while true {
                 let step = sqlite3_step(statement)
                 if step == SQLITE_DONE { break }
                 guard step == SQLITE_ROW else { throw failure(handle) }
-                let values = (0..<Int32(names.count)).map { Self.sqlLiteral(statement, $0) }
+                let values = (0..<Int32(fields.count)).map { Self.sqlLiteral(statement, $0) }
                 try write(insert + values.joined(separator: ", ") + ");\n")
                 written += 1
             }
         }
-        if wanted == nil, entries.contains(where: { $0.sql.range(of: "AUTOINCREMENT", options: .caseInsensitive) != nil }),
-           let sequence = try? execute("SELECT name, seq FROM main.sqlite_sequence", limit: .max), !sequence.rows.isEmpty {
-            try write("\nDELETE FROM sqlite_sequence;\n")
-            for row in sequence.rows {
-                try write("INSERT INTO sqlite_sequence (name, seq) VALUES (\(SQLiteDDL.literal(row[0].display, type: "TEXT")), \(row[1].display));\n")
+        if try !metadata("SELECT 1 FROM main.sqlite_schema WHERE name = 'sqlite_sequence'").isEmpty {
+            let exported = Set(tables.map(\.name))
+            for row in try metadata("SELECT name, seq FROM main.sqlite_sequence") where exported.contains(row[0].display) {
+                let name = "'" + row[0].display.replacingOccurrences(of: "'", with: "''") + "'"
+                let sequence: String
+                switch row[1] {
+                case let .integer(value): sequence = String(value)
+                case .null: sequence = "NULL"
+                default: throw SQLiteFailure(message: "A sequence value cannot be reproduced as SQL. Export a SQLite snapshot.")
+                }
+                try write("\nDELETE FROM sqlite_sequence WHERE name = \(name);\n")
+                try write("INSERT INTO sqlite_sequence (name, seq) VALUES (\(name), \(sequence));\n")
             }
         }
-        for entry in entries where entry.type != "table" && !isShadow(entry.table) {
+        for entry in entries where entry.type != "table" && kinds[entry.table] != "shadow" {
             if let wanted, entry.type == "view" || !wanted.contains(entry.table) { continue }
             try write("\n" + entry.sql + ";\n")
         }
         try write("\nCOMMIT;\n")
         try file.write(contentsOf: buffer)
+        try file.close()
+        _ = try execute("RELEASE pythilo_sql_export")
+        reading = false
+        guard rename(temporary.path, destination.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
         return written
     }
 
@@ -461,15 +506,33 @@ extension SQLiteDatabase {
         let columns = try self.columns(of: table.name)
         let keys = try foreignKeys(of: table.name)
         let unique = Set(try indexes(of: table.name).filter { $0.unique && $0.columns.count == 1 }.map { $0.columns[0] })
-        let alias = SQLiteDDL.rowidAlias(columns: columns, withoutRowID: table.withoutRowID)
-        var parents: [String: [SQLiteValue]] = [:]
-        for key in keys where key.from.count == 1 {
-            var target = key.to.first ?? ""
-            if target.isEmpty {
-                target = (try? self.columns(of: key.table))?.first { $0.primaryKey == 1 }?.name ?? "rowid"
+        let alias = table.withoutRowID ? nil : try rowidAlias(of: table.name, columns: columns)
+        var parents: [(columns: [String], rows: [[SQLiteValue]])] = []
+        let writable = Set(columns.filter { !$0.isGenerated && $0.name != alias }.map(\.name))
+        var assigned: Set<String> = []
+        for key in keys where !writable.isDisjoint(with: key.from) {
+            guard writable.isSuperset(of: key.from), assigned.isDisjoint(with: key.from) else {
+                throw SQLiteFailure(message: "These foreign keys overlap or use generated values. Add rows with the row editor.")
             }
-            let quoted = target == "rowid" ? "rowid" : Self.quote(target)
-            parents[key.from[0]] = try execute("SELECT DISTINCT \(quoted) FROM main.\(Self.quote(key.table)) WHERE \(quoted) IS NOT NULL LIMIT 500", limit: 500).rows.map { $0[0] }
+            let target: [String]
+            if key.to.allSatisfy(\.isEmpty) {
+                target = try self.columns(of: key.table).filter { $0.primaryKey > 0 }
+                    .sorted { $0.primaryKey < $1.primaryKey }.map(\.name)
+            } else {
+                target = key.to
+            }
+            guard target.count == key.from.count else {
+                throw SQLiteFailure(message: "The foreign key to \(key.table) does not match its primary key.")
+            }
+            let names = target.map(Self.quote)
+            let complete = names.map { "\($0) IS NOT NULL" }.joined(separator: " AND ")
+            let sql = "SELECT DISTINCT \(names.joined(separator: ", ")) FROM main.\(Self.quote(key.table)) WHERE \(complete) LIMIT 500"
+            let rows = try execute(sql, limit: 500).rows
+            if rows.isEmpty, columns.contains(where: { key.from.contains($0.name) && ($0.notNull || $0.primaryKey > 0) }) {
+                throw SQLiteFailure(message: "Add rows to \(key.table) before generating rows for \(table.name).")
+            }
+            parents.append((key.from, rows))
+            assigned.formUnion(key.from)
         }
         // Numbered after the rows there, so unique values do not repeat earlier ones.
         var start = 1
@@ -480,19 +543,17 @@ extension SQLiteDatabase {
             }
         }
         let filled = columns.filter { column in
-            !column.isGenerated && column.name != alias && (column.defaultValue == nil || column.primaryKey > 0)
-        }
-        for column in filled where column.notNull {
-            if let key = keys.first(where: { $0.from == [column.name] }), parents[column.name]?.isEmpty ?? true {
-                throw SQLiteFailure(message: "\(column.name) must point to a row of \(key.table), and \(key.table) has none yet. Add rows there first.")
-            }
+            writable.contains(column.name) && (column.defaultValue == nil || column.primaryKey > 0 || assigned.contains(column.name))
         }
         var generator = SampleData.Generator(seed: seed)
         let rows = (0..<count).map { offset in
-            filled.map { column -> SQLiteValue in
-                if let values = parents[column.name] {
-                    return values.randomElement(using: &generator) ?? .null
-                }
+            var references: [String: SQLiteValue] = [:]
+            for parent in parents {
+                let chosen = parent.rows.randomElement(using: &generator) ?? Array(repeating: .null, count: parent.columns.count)
+                for (column, value) in zip(parent.columns, chosen) { references[column] = value }
+            }
+            return filled.map { column -> SQLiteValue in
+                if let value = references[column.name] { return value }
                 return SampleData.value(for: column, table: table.name, row: start + offset, unique: unique.contains(column.name) || column.primaryKey > 0, using: &generator)
             }
         }

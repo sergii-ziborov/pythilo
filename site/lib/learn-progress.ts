@@ -86,25 +86,26 @@ export function keepDraft(storage: LearnStorage, course: string, lesson: string,
 export function migrateDraft(storage: LearnStorage, { course, lesson, revision, starter }: DraftLesson): Migration {
   const current = revisionOf(revision), recorded = draftRevision(storage, course, lesson);
   if (recorded >= current) return { kind: "none" };
-  const code = storage.getItem(draftKey(course, lesson));
-  if (code === null) return { kind: "none" };
-  // Nothing of the learner's in it: empty, or already the new starting code.
-  if (code === "" || code === starter) {
-    try { storage.setItem(revisionKey(course, lesson), String(current)); } catch {}
-    return { kind: "none" };
+  const key = draftKey(course, lesson), code = storage.getItem(key);
+  let kept: KeptDraft | undefined;
+  try {
+    if (code !== null && code !== starter) {
+      kept = keepDraft(storage, course, lesson, recorded, code);
+      storage.removeItem(key);
+    }
+    storage.setItem(revisionKey(course, lesson), String(current));
+    return kept ? { kind: "moved", kept } : { kind: "none" };
+  } catch {
+    return { kind: "failed", kept: kept ?? { key, revision: recorded, code: code ?? "" } };
   }
-  let kept: KeptDraft;
-  try { kept = keepDraft(storage, course, lesson, recorded, code); } catch { return { kind: "failed", kept: { key: draftKey(course, lesson), revision: recorded, code } }; }
-  storage.removeItem(draftKey(course, lesson));
-  try { storage.setItem(revisionKey(course, lesson), String(current)); } catch {}
-  return { kind: "moved", kept };
 }
 
 /** The draft for the lesson's current revision, after moving one for an earlier revision aside. Null: start from the starter. */
 export function openDraft(storage: LearnStorage, lesson: DraftLesson): { code: string | null; migration: Migration } {
   const migration = migrateDraft(storage, lesson);
   if (migration.kind === "failed") return { code: null, migration };
-  return { code: storage.getItem(draftKey(lesson.course, lesson.lesson)) || null, migration };
+  if (draftRevision(storage, lesson.course, lesson.lesson) > revisionOf(lesson.revision)) return { code: null, migration };
+  return { code: storage.getItem(draftKey(lesson.course, lesson.lesson)), migration };
 }
 
 /**
@@ -113,17 +114,16 @@ export function openDraft(storage: LearnStorage, lesson: DraftLesson): { code: s
  * for an earlier revision cannot be moved aside or storage refuses.
  */
 export function saveDraft(storage: LearnStorage, lesson: DraftLesson, code: string | null): boolean {
-  if (migrateDraft(storage, lesson).kind === "failed") return false;
   const { course, lesson: id } = lesson, current = revisionOf(lesson.revision);
   try {
-    if (code === null) {
-      storage.removeItem(draftKey(course, id));
-      storage.removeItem(revisionKey(course, id));
-      return true;
+    if (draftRevision(storage, course, id) > current) {
+      if (code !== null) keepDraft(storage, course, id, current, code);
+      return false;
     }
-    // The revision first: a draft is never left marked with an earlier one.
+    if (migrateDraft(storage, lesson).kind === "failed") return false;
     if (storedRevision(storage, course, id) !== current) storage.setItem(revisionKey(course, id), String(current));
-    storage.setItem(draftKey(course, id), code);
+    if (code === null) storage.removeItem(draftKey(course, id));
+    else storage.setItem(draftKey(course, id), code);
     return true;
   } catch { return false; }
 }

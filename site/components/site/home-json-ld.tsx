@@ -16,7 +16,7 @@ export function HomeJsonLd() {
       description: `A Python IDE, ${lessons} lessons and ${labCount} Labs for iPhone and iPad. CPython 3.14 runs on the device, with a terminal, a debugger, pytest, Git, Django, FastAPI and PyTorch, offline once downloaded.`,
       url: absoluteUrl("/"), installUrl: APP_STORE_URL, downloadUrl: APP_STORE_URL, sameAs: [APP_STORE_URL, "https://github.com/sergii-ziborov/pythilo"],
       applicationCategory: "DeveloperApplication", applicationSubCategory: "Education", operatingSystem: "iOS 18.0 or later, iPadOS 18.0 or later",
-      softwareVersion: "1.2", datePublished: RELEASED, inLanguage: "en", isAccessibleForFree: false,
+      softwareVersion: "1.3", datePublished: RELEASED, inLanguage: "en", isAccessibleForFree: false,
       offers: { "@type": "Offer", price: "9.99", priceCurrency: "USD", availability: "https://schema.org/InStock", url: APP_STORE_URL },
       author: { "@type": "Person", name: OWNER }, publisher: PUBLISHER,
       image: absoluteUrl("/icons/icon-512.png"),

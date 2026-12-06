@@ -48,7 +48,7 @@ final class LabsTests: XCTestCase {
     }
 
     func testTheCatalogHasSectionsAndManyLabs() {
-        XCTAssertEqual(LabCatalog.all.count, 136)
+        XCTAssertEqual(LabCatalog.all.count, 140)
         XCTAssertEqual(LabCatalog.all.filter { $0.section == .learning }.count, 65)
         XCTAssertEqual(LabCatalog.all.filter { $0.section == .intelligence }.count, 48)
         XCTAssertNotNil(LabCatalog.lab("attention"))
@@ -58,7 +58,7 @@ final class LabsTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(LabCatalog.all.filter { $0.section == section }.count, 4, section.rawValue)
         }
         XCTAssertEqual(Set(LabCatalog.all.map(\.id)).count, LabCatalog.all.count, "ids are unique")
-        XCTAssertEqual(LabCatalog.topics.count, 19)
+        XCTAssertEqual(LabCatalog.topics.count, 20)
         for lab in LabCatalog.all {
             XCTAssertEqual(LabCatalog.topic(for: lab)?.section, lab.section, "\(lab.id) must have one topic in its section")
         }

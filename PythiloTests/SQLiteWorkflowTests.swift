@@ -365,7 +365,7 @@ final class SQLiteWorkflowTests: XCTestCase {
             .appending(path: "Pythilo/Resources/Courses/40-sqlite.json")
         let course = try JSONDecoder().decode(Course.self, from: Data(contentsOf: source))
         XCTAssertEqual(course.id, "sqlite")
-        XCTAssertEqual(course.lessons.count, 12)
+        XCTAssertEqual(course.lessons.count, 24)
         let session = RunSession.shared
         try await waitForPython(session)
         var failures: [String] = []

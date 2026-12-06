@@ -1939,6 +1939,86 @@
     ]
   },
   {
+    "id": "sqlitequeryplan",
+    "title": "Query Plan",
+    "summary": "Observe the detail of a scan and then the search through an index.",
+    "symbol": "cylinder.split.1x2",
+    "tint": "mint",
+    "section": "Basics",
+    "lessons": [
+      "sqlite-query-plan"
+    ],
+    "variants": [
+      {
+        "id": "practice",
+        "title": "Practice",
+        "prompt": "Return the detail strings for the query plan of SELECT * FROM events WHERE session = ?.",
+        "file": "event_plan.py",
+        "scales": false
+      }
+    ]
+  },
+  {
+    "id": "sqliteindexcost",
+    "title": "Index Cost",
+    "summary": "See what one index lets the query planner skip, and see the extra index object a write maintains.",
+    "symbol": "cylinder.split.1x2",
+    "tint": "mint",
+    "section": "Basics",
+    "lessons": [
+      "sqlite-covering-index"
+    ],
+    "variants": [
+      {
+        "id": "practice",
+        "title": "Practice",
+        "prompt": "Create an index named events_session_ts on events(session, ts), repeatably.",
+        "file": "index_events.py",
+        "scales": false
+      }
+    ]
+  },
+  {
+    "id": "sqlitetransaction",
+    "title": "Transactions and Connections",
+    "summary": "Follow two connections contending to become the writer.",
+    "symbol": "cylinder.split.1x2",
+    "tint": "mint",
+    "section": "Basics",
+    "lessons": [
+      "sqlite-locking"
+    ],
+    "variants": [
+      {
+        "id": "practice",
+        "title": "Practice",
+        "prompt": "Set a configurable busy timeout in milliseconds, then start an immediate write transaction.",
+        "file": "begin_write.py",
+        "scales": false
+      }
+    ]
+  },
+  {
+    "id": "sqlitefkrollback",
+    "title": "Foreign Keys and Rollback",
+    "summary": "Watch a savepoint undo an order whose product reference fails.",
+    "symbol": "cylinder.split.1x2",
+    "tint": "mint",
+    "section": "Basics",
+    "lessons": [
+      "sqlite-fk-rollback"
+    ],
+    "variants": [
+      {
+        "id": "practice",
+        "title": "Practice",
+        "prompt": "Insert an order and its child product line using one savepoint. Return false on IntegrityError and undo both inserts.",
+        "file": "add_order.py",
+        "scales": false
+      }
+    ]
+  },
+  {
     "id": "torchbertfull",
     "title": "Project: Fine-tune pretrained BERT",
     "summary": "Update the complete pretrained encoder; select a checkpoint on validation macro-F1 and evaluate the test once.",

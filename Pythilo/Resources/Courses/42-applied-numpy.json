@@ -1,0 +1,348 @@
+{
+  "id": "applied-numpy",
+  "title": "Applied NumPy and data pipelines",
+  "summary": "Build reliable numeric pipelines from dtypes, masks and axes through a reproducible train/validation split.",
+  "kind": "path",
+  "level": "Intermediate",
+  "prerequisites": [
+    "data"
+  ],
+  "lessons": [
+    {
+      "id": "applied-dtype",
+      "title": "Choose a dtype before subtracting",
+      "body": "## Idea\n\nAn unsigned byte represents 0 through 255. Subtracting two uint8 arrays wraps at the boundary, so a difference of −10 can look like 246. Choose an integer type that can represent the actual range of the calculation.\n\n## Try it\n\nCompute signed differences between two equal-shaped uint8 inputs.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([1], dtype=np.uint8)\nprint(a.astype(np.int16) - 4)\n```",
+      "task": "Compute signed differences between two equal-shaped uint8 inputs.",
+      "starter": "import numpy as np\n\ndef differences(left, right):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef differences(left, right):\n    return left.astype(np.int16) - right.astype(np.int16)\n",
+      "checks": [
+        {
+          "name": "Keeps negative differences",
+          "code": "assert differences(np.array([10,255],dtype=np.uint8), np.array([20,0],dtype=np.uint8)).tolist()==[-10,255]"
+        },
+        {
+          "name": "Bounds of a byte",
+          "code": "assert differences(np.array([0],dtype=np.uint8), np.array([255],dtype=np.uint8)).tolist()==[-255]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert differences(np.array([[100,20]],dtype=np.uint8),np.array([[200,1]],dtype=np.uint8)).shape==(1,2)"
+        }
+      ],
+      "hints": [
+        "Check which operand determines the range before NumPy performs the arithmetic.",
+        "Convert before subtraction.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The difference of two bytes is bounded by ±255, within int16."
+    },
+    {
+      "id": "applied-shapes",
+      "title": "Flatten a batch but keep the sample axis",
+      "body": "## Idea\n\nAn image batch can have shape (samples, height, width, channels). A linear model uses a row per sample. Reshape preserves element order and can infer one dimension.\n\n## Try it\n\nReturn a two-dimensional matrix with one row per sample for any nonempty array with at least two dimensions.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.arange(8).reshape(2, 2, 2)\nprint(a.reshape(a.shape[0], -1))\n```",
+      "task": "Return a two-dimensional matrix with one row per sample for any nonempty array with at least two dimensions.",
+      "starter": "import numpy as np\n\ndef sample_rows(batch):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef sample_rows(batch):\n    return batch.reshape(batch.shape[0], -1)\n",
+      "checks": [
+        {
+          "name": "Keeps samples separate",
+          "code": "assert sample_rows(np.arange(24).reshape(2,3,4)).shape==(2,12)"
+        },
+        {
+          "name": "Keeps order",
+          "code": "assert sample_rows(np.arange(12).reshape(3,2,2))[2].tolist()==[8,9,10,11]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert sample_rows(np.arange(4).reshape(1,1,2,2)).tolist()==[[0,1,2,3]]"
+        }
+      ],
+      "hints": [
+        "Print the shape before and after reshaping to catch an accidental transpose.",
+        "Use the first dimension explicitly.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The inferred dimension is the product of all remaining axes."
+    },
+    {
+      "id": "applied-axes",
+      "title": "Reduce time without losing the channels",
+      "body": "## Idea\n\nFor data shaped (sensor, time, channel), reducing over time creates one baseline value for each sensor-channel pair. A retained singleton axis makes subtracting the baseline unambiguous.\n\n## Try it\n\nReturn the time average for each sensor and channel, preserving a length-one time axis.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([[[1, 8], [3, 4]]])\nprint(a.mean(axis=1, keepdims=True))\n```",
+      "task": "Return the time average for each sensor and channel, preserving a length-one time axis.",
+      "starter": "import numpy as np\n\ndef time_baseline(samples):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef time_baseline(samples):\n    return samples.mean(axis=1, keepdims=True)\n",
+      "checks": [
+        {
+          "name": "Keeps the time axis",
+          "code": "assert time_baseline(np.arange(24).reshape(2,3,4)).shape==(2,1,4)"
+        },
+        {
+          "name": "Averages the intended dimension",
+          "code": "assert time_baseline(np.array([[[1,4],[5,2]]])).tolist()==[[[3,3]]]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert time_baseline(np.zeros((4,1,2))).shape==(4,1,2)"
+        }
+      ],
+      "hints": [
+        "Compare the resulting shape with the original so you can align the axes.",
+        "Time is axis 1.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The singleton axis broadcasts over the original time dimension."
+    },
+    {
+      "id": "applied-masks",
+      "title": "Filter rows and retain the original labels",
+      "body": "## Idea\n\nBoolean indexing selects the rows where a boolean vector is true. A mask for a measurement alone can accidentally retain missing values from another field.\n\n## Try it\n\nKeep rows where every value is finite and the last value is greater than or equal to the cutoff.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([[1, np.nan], [4, 2]])\nprint(np.isfinite(a).all(axis=1))\n```",
+      "task": "Keep rows where every value is finite and the last value is greater than or equal to the cutoff.",
+      "starter": "import numpy as np\n\ndef select_rows(rows, cutoff):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef select_rows(rows, cutoff):\n    return rows[np.isfinite(rows).all(axis=1) & (rows[:, -1] >= cutoff)]\n",
+      "checks": [
+        {
+          "name": "Drops nonfinite and keeps the boundary",
+          "code": "assert select_rows(np.array([[0,3],[np.nan,6],[4,2],[8,1],[np.inf,4]]),2).tolist()==[[0,3],[4,2]]"
+        },
+        {
+          "name": "Produces a two-dimensional empty result",
+          "code": "assert select_rows(np.array([[5,1]]),2).shape==(0,2)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert select_rows(np.array([[1.,-1.],[5.,0.]]),0).tolist()==[[5,0]]"
+        }
+      ],
+      "hints": [
+        "First build a mask for the cutoff, and separately build one for finite rows.",
+        "Combine the masks with & and parentheses.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The two conditions are evaluated across the whole batch."
+    },
+    {
+      "id": "applied-views",
+      "title": "Make an independent split",
+      "body": "## Idea\n\nBasic slicing usually creates a view of the same storage. An in-place operation on a training split can mutate the array still held by a caller.\n\n## Try it\n\nCopy the first n rows so in-place preprocessing cannot change the caller's data.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.arange(4)\nb = a[:2].copy()\nb[0] = 12\nprint(a[0], b[0])\n```",
+      "task": "Copy the first n rows so in-place preprocessing cannot change the caller's data.",
+      "starter": "import numpy as np\n\ndef independent_split(data, n):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef independent_split(data, n):\n    return data[:n].copy()\n",
+      "checks": [
+        {
+          "name": "Contains the selected rows",
+          "code": "assert independent_split(np.arange(6).reshape(3,2),2).tolist()==[[0,1],[2,3]]"
+        },
+        {
+          "name": "Does not share memory",
+          "code": "source=np.arange(6); split=independent_split(source,3); split[0]=99; assert source[0]==0 and not np.shares_memory(source, split)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert independent_split(np.ones((4,3)),0).shape==(0,3)"
+        }
+      ],
+      "hints": [
+        "Mutate the returned array and check an overlapping index in the original.",
+        "Take the slice before copying it.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Copying only selected rows avoids copying unused data."
+    },
+    {
+      "id": "applied-channel-broadcast",
+      "title": "Broadcast calibration across measurements",
+      "body": "## Idea\n\nSingleton axes are how you express which dimensions share a parameter. Per-channel scales should be applied along the last axis of measurements, regardless of the number of sensors or times.\n\n## Try it\n\nReturn calibrated measurements from (samples − offsets) × gains, one offset and gain per channel.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.ones((2, 4, 3))\nprint((a * [2, 3, 4])[0, 0])\n```",
+      "task": "Return calibrated measurements from (samples − offsets) × gains, one offset and gain per channel.",
+      "starter": "import numpy as np\n\ndef calibrate(samples, offsets, gains):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef calibrate(samples, offsets, gains):\n    return (samples - offsets) * gains\n",
+      "checks": [
+        {
+          "name": "Uses separate offsets and gains",
+          "code": "assert calibrate(np.array([[[5,8],[7,4]]]),np.array([1,2]),np.array([2,3])).tolist()==[[[8,18],[12,6]]]"
+        },
+        {
+          "name": "Leaves inputs intact",
+          "code": "a=np.array([[1.,8.]]); calibrate(a,np.array([0,1]),np.array([1,2])); assert a.tolist()==[[1,8]]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert calibrate(np.ones((2,3,2)),np.array([1,0]),np.array([2,4])).shape==(2,3,2)"
+        }
+      ],
+      "hints": [
+        "Describe which dimensions NumPy implicitly inserts on the left.",
+        "The rightmost dimensions align automatically.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "The output has the batch shape without materializing repeated parameters."
+    },
+    {
+      "id": "applied-group-reduction",
+      "title": "Aggregate repeated group IDs",
+      "body": "## Idea\n\nFancy indexed addition such as totals[group] += value uses a buffered intermediate. Repeated group indices can lose updates. A weighted count accumulates every row.\n\n## Try it\n\nSum values by integer group ID from zero up to groups − 1, filling missing groups with zero.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\ngroups = [1, 1, 0]\nprint(np.bincount(groups, weights=[2,3,5]))\n```",
+      "task": "Sum values by integer group ID from zero up to groups − 1, filling missing groups with zero.",
+      "starter": "import numpy as np\n\ndef group_totals(group, values, groups):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef group_totals(group, values, groups):\n    return np.bincount(group, weights=values, minlength=groups)\n",
+      "checks": [
+        {
+          "name": "Adds repeated groups",
+          "code": "assert group_totals(np.array([0,2,0]),np.array([2.,5.,3.]),4).tolist()==[5,0,5,0]"
+        },
+        {
+          "name": "Counts negative weights",
+          "code": "assert group_totals(np.array([1,1]),np.array([-1.,-2.]),2).tolist()==[0,-3]"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert group_totals(np.array([],dtype=int),np.array([]),3).tolist()==[0,0,0]"
+        }
+      ],
+      "hints": [
+        "The output length includes groups that received no rows.",
+        "Look up the weights and minlength arguments of bincount.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Each row contributes its weight to the appropriate bin."
+    },
+    {
+      "id": "applied-stable-logsumexp",
+      "title": "Compute log of a sum of exponentials",
+      "body": "## Idea\n\nLarge values overflow exp even when the final logarithm is representable. Factoring out the largest exponent puts all remaining inputs to exp at or below zero.\n\n## Try it\n\nReturn log(sum(exp(values))) for a nonempty one-dimensional array of finite values.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([900.0, 901.0])\nprint(np.exp(a - a.max()))\n```",
+      "task": "Return log(sum(exp(values))) for a nonempty one-dimensional array of finite values.",
+      "starter": "import numpy as np\n\ndef logsumexp(values):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef logsumexp(values):\n    anchor = values.max()\n    return anchor + np.log(np.exp(values - anchor).sum())\n",
+      "checks": [
+        {
+          "name": "Handles large positive input",
+          "code": "assert np.isclose(logsumexp(np.array([1000.,1000.])),1000+np.log(2))"
+        },
+        {
+          "name": "Handles large negative input",
+          "code": "assert np.isclose(logsumexp(np.array([-1500.,-1501.])), -1500+np.log1p(np.exp(-1)))"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert logsumexp(np.array([-10000.]))==-10000."
+        }
+      ],
+      "hints": [
+        "Check that every transformed exponent is at most zero.",
+        "Subtract the maximum before exp, then add it after log.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "At least one summand is exactly one, so the sum cannot underflow to zero."
+    },
+    {
+      "id": "applied-vector-distance",
+      "title": "Vectorize squared distances to one centre",
+      "body": "## Idea\n\nFor an N by D matrix and a D-vector centre, subtraction broadcasts over N. Reduce only the feature axis to keep one distance per row.\n\n## Try it\n\nReturn squared Euclidean distance from each row to the centre.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\na = np.array([[0, 1], [3, 4]])\ndelta = a - [0, 0]\nprint((delta * delta).sum(axis=1))\n```",
+      "task": "Return squared Euclidean distance from each row to the centre.",
+      "starter": "import numpy as np\n\ndef distances(batch, centre):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef distances(batch, centre):\n    return np.square(batch - centre).sum(axis=1)\n",
+      "checks": [
+        {
+          "name": "Keeps one result per sample",
+          "code": "assert distances(np.array([[1,3],[4,5],[0,0]]), np.array([1,3])).tolist()==[0,13,10]"
+        },
+        {
+          "name": "Handles no rows",
+          "code": "assert distances(np.empty((0,3)),np.zeros(3)).shape==(0,)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "assert distances(np.array([[2.,2.]]),np.array([2.,2.])).tolist()==[0]"
+        }
+      ],
+      "hints": [
+        "Calculate one two-feature distance by hand to verify the reduction.",
+        "Square elementwise and reduce across columns.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Distance need not take a square root when only its ordering matters."
+    },
+    {
+      "id": "applied-file-array",
+      "title": "Read a numeric dataset without pickle",
+      "body": "## Idea\n\nAn NPY file stores shape and dtype alongside numerical data. Object arrays require pickle. An input file should only be interpreted as numeric data.\n\n## Try it\n\nLoad a numeric NPY file with pickle disabled and return its values as float32.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport io\nimport numpy as np\nf = io.BytesIO()\nnp.save(f, np.array([[4, 8]]))\nf.seek(0)\nprint(np.load(f, allow_pickle=False))\n```",
+      "task": "Load a numeric NPY file with pickle disabled and return its values as float32.",
+      "starter": "import numpy as np\n\ndef load_measurements(path):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef load_measurements(path):\n    return np.load(path, allow_pickle=False).astype(np.float32)\n",
+      "checks": [
+        {
+          "name": "Reads a dataset and keeps shape",
+          "code": "import io; file=io.BytesIO(); np.save(file,np.array([[1,2]],dtype=np.int16)); file.seek(0); a=load_measurements(file); assert a.dtype==np.float32 and a.tolist()==[[1.,2.]]"
+        },
+        {
+          "name": "Rejects object arrays",
+          "code": "import io; file=io.BytesIO(); np.save(file,np.array([object()])); file.seek(0)\ntry:\n    load_measurements(file)\nexcept ValueError:\n    pass\nelse:\n    assert False, ('Object arrays must be refused')"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "import io; f=io.BytesIO(); np.save(f,np.arange(8).reshape(2,2,2)); f.seek(0); assert load_measurements(f).shape==(2,2,2)"
+        }
+      ],
+      "hints": [
+        "A BytesIO object lets you test the same parser without writing a project file.",
+        "Pass allow_pickle=False explicitly to np.load.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "A portable numeric dataset contains no Python objects or executable serialization."
+    },
+    {
+      "id": "applied-reproducible-split",
+      "title": "Split a dataset without losing label alignment",
+      "body": "## Idea\n\nApplying independently generated permutations to features and labels breaks their alignment. Shuffle indices once and use them on every array. A seeded generator keeps the split reproducible.\n\n## Try it\n\nReturn the first n shuffled indices and then the rest, using seed and without replacement.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\nrng = np.random.default_rng(9)\nindices = rng.permutation(6)\nprint(indices[:4], indices[4:])\n```",
+      "task": "Return the first n shuffled indices and then the rest, using seed and without replacement.",
+      "starter": "import numpy as np\n\ndef split_indices(size, n, seed):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef split_indices(size, n, seed):\n    indices = np.random.default_rng(seed).permutation(size)\n    return indices[:n], indices[n:]\n",
+      "checks": [
+        {
+          "name": "Returns a disjoint partition",
+          "code": "a,b=split_indices(11,7,3); assert len(a)==7 and len(b)==4 and sorted([*a,*b])==list(range(11))"
+        },
+        {
+          "name": "Repeats exactly for a seed",
+          "code": "a,b=split_indices(20,7,4); c,d=split_indices(20,7,4); e,f=split_indices(20,7,5); assert np.array_equal(a,c) and np.array_equal(b,d) and not np.array_equal(a,e)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "a,b=split_indices(4,0,4); assert not len(a) and sorted(b.tolist())==[0,1,2,3]"
+        }
+      ],
+      "hints": [
+        "Check the union and intersection of the two sets of indices.",
+        "Generate one permutation from a fresh seeded generator.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Index arrays can be saved and reused across experiments."
+    },
+    {
+      "id": "applied-ready-batch",
+      "title": "Project: prepare train and validation arrays",
+      "body": "## Idea\n\nFit scaling statistics on the training partition and apply those same statistics to validation. Dividing by zero for a constant column is avoided by substituting a scale of one. A notebook can inspect the resulting arrays and chart a loss curve with the app's offline plot API.\n\n## Try it\n\nReturn scaled train and validation arrays with train-only statistics. Use population standard deviation and scale one for constant features.\n\nKeep the function signature so the checks can call it with new inputs.\n\n## Run an example\n\nThis example isolates an operation from the exercise. Predict its output before running it and use the result to check your understanding.\n\n```python\nimport numpy as np\nx = np.array([[2., 8.], [4., 8.]])\nscale = x.std(axis=0)\nprint(np.where(scale == 0, 1, scale))\n```",
+      "task": "Return scaled train and validation arrays with train-only statistics. Use population standard deviation and scale one for constant features.",
+      "starter": "import numpy as np\n\ndef prepare(train, validation):\n    raise NotImplementedError\n",
+      "solution": "import numpy as np\n\ndef prepare(train, validation):\n    centre = train.mean(axis=0)\n    spread = train.std(axis=0)\n    spread = np.where(spread == 0, 1, spread)\n    return (train - centre) / spread, (validation - centre) / spread\n",
+      "checks": [
+        {
+          "name": "Validation does not set the scale",
+          "code": "a,b=prepare(np.array([[1.,10],[3,10]]),np.array([[9.,11]])); assert np.allclose(a,[[-1,0],[1,0]]) and np.allclose(b,[[7,1]])"
+        },
+        {
+          "name": "Training columns centre independently",
+          "code": "a,b=prepare(np.array([[0.,1],[0,5],[0,9]]),np.array([[0,5]])); assert np.allclose(a.mean(axis=0),0) and np.allclose(b,0)"
+        },
+        {
+          "name": "Checks an additional boundary",
+          "code": "a,b=prepare(np.array([[5.,5.]]),np.array([[6.,4.],[7.,8.]])); assert a.tolist()==[[0,0]] and b.tolist()==[[1,-1],[2,3]]"
+        }
+      ],
+      "hints": [
+        "Keep units consistent by applying the same per-feature values to both datasets.",
+        "Keep centre and spread as per-feature vectors.",
+        "Run a small example, verify the expected result by hand, then try the boundary case."
+      ],
+      "explanation": "Train and validation now share a feature space while retaining their separate roles."
+    }
+  ]
+}

@@ -579,10 +579,13 @@ struct MCPConnectionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Text("Use a trusted network. The local connection sends its bearer token and project data over unencrypted HTTP. It starts read-only and closes after 30 minutes.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(AppTheme.secondary)
                 if host.isRunning, room == nil || host.project?.id == room?.project?.id {
                     MCPActiveCard(host: host)
                 } else if let project = room?.project {
-                    Text("It sees only \(project.name), and only while you share it. It reaches this device over your local network, with no account or cloud service.")
+                    Text("Share the files in \(project.name) over your local network. Python runs with Pythilo’s file and network access if you enable it.")
                         .font(.system(size: 15))
                         .foregroundStyle(AppTheme.secondary)
                     Button {
@@ -653,7 +656,6 @@ struct MCPConnectionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             store.refresh()
-            if let project = room?.project, !host.isRunning { start(project) }
         }
     }
 
@@ -675,7 +677,7 @@ struct MCPActiveCard: View {
                 Circle().fill(host.clientName == nil ? AppTheme.amber : AppTheme.mint).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(host.clientName ?? "Waiting for a client").font(.system(size: 20, weight: .bold))
-                    Text("Sharing \(host.project?.name ?? "") · keep Pythilo open").font(.system(size: 13.5)).foregroundStyle(AppTheme.muted)
+                    Text("Sharing \(host.sharedTitle) · keep Pythilo open").font(.system(size: 13.5)).foregroundStyle(AppTheme.muted)
                 }
                 Spacer()
                 Button { host.stop() } label: {
@@ -702,7 +704,7 @@ struct MCPActiveCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(AppTheme.background, in: RoundedRectangle(cornerRadius: 9))
                     }
-                    if request.permission == .run || request.permission == .packages {
+                    if request.permission == .run || request.permission == .packages || request.permission == .lessonCheck {
                         Text("Code here can read files and the network like any code in this app.")
                             .font(.system(size: 13.5))
                             .foregroundStyle(AppTheme.secondary)
@@ -771,7 +773,7 @@ struct MCPActiveCard: View {
 
             VStack(spacing: 0) {
                 Text("WHAT IT MAY DO").sectionLabel().frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                ForEach(MCPPermission.allCases) { permission in
+                ForEach(host.permissions) { permission in
                     Rectangle().fill(AppTheme.border).frame(height: 1)
                     HStack {
                         Text(permission.title).font(.system(size: 15))

@@ -18,14 +18,13 @@ _sessions = {}
 
 
 def _session(path):
-    namespace = _sessions.get(path)
-    if namespace is None:
+    module = _sessions.get(path)
+    if module is None:
         module = types.ModuleType("__main__")
         module.__file__ = path
-        namespace = module.__dict__
-        namespace["__notebook_count__"] = 0
-        _sessions[path] = namespace
-    return namespace
+        module.__notebook_count__ = 0
+        _sessions[path] = module
+    return module
 
 
 def reset(path):
@@ -109,15 +108,18 @@ def run_cell(job):
     cell = job["cell"]
     path = job["path"]
     source = job["source"]
-    namespace = _session(path)
+    main = _session(path)
+    namespace = main.__dict__
     namespace["__notebook_count__"] += 1
     count = namespace["__notebook_count__"]
     emit_json("cell_start", {"id": job_id, "cell": cell, "count": count})
+    stdout, stderr = sys.stdout, sys.stderr
     sys.stdout = _CellOutput(job_id, cell, "stdout")
     sys.stderr = _CellOutput(job_id, cell, "stderr")
     os.environ.setdefault("MPLBACKEND", "Agg")
-    main = types.ModuleType("__main__")
-    main.__dict__.update(namespace)
+    missing = object()
+    previous_main = sys.modules.get("__main__", missing)
+    previous_path = sys.path[:]
     sys.modules["__main__"] = main
     sys.path.insert(0, os.path.dirname(path))
     try:
@@ -143,6 +145,11 @@ def run_cell(job):
         emit_json("cell_end", {"id": job_id, "cell": cell, "ok": False})
         return
     finally:
-        sys.path.pop(0)
+        sys.path[:] = previous_path
+        sys.stdout, sys.stderr = stdout, stderr
+        if previous_main is missing:
+            sys.modules.pop("__main__", None)
+        else:
+            sys.modules["__main__"] = previous_main
     emit_json("cell_end", {"id": job_id, "cell": cell, "ok": True})
 

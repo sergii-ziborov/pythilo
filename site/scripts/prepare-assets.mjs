@@ -107,7 +107,7 @@ function imports(text) {
   for (const line of text.split('\n')) {
     const from = line.match(/^\s*from\s+([A-Za-z_]\w*)[\w.]*\s+import\b/);
     if (from) { names.add(from[1]); continue; }
-    const plain = line.match(/^\s*import\s+(.+)$/);
+    const plain = line.match(/^\s*import\s+([^;#]+)/);
     if (plain) for (const part of plain[1].split(',')) { const name = part.trim().match(/^([A-Za-z_]\w*)/); if (name) names.add(name[1]); }
   }
   return [...names].sort();
@@ -163,7 +163,7 @@ writeFileSync(join(content, 'labs.json'), JSON.stringify({
     starter: readFileSync(join(labRoot, 'labcode', `${lab.id}.practice.starter.py`), 'utf8'),
     answer: readFileSync(join(labRoot, 'labcode', `${lab.id}.practice.answer.py`), 'utf8'),
   })),
-  sources: Object.fromEntries(['labs_engine.py', 'labs_extended.py', 'labs_intelligence.py', 'labs_senior.py', 'labs_projects.py'].map(file => [file, readFileSync(join(labRoot, file), 'utf8')])),
+  sources: Object.fromEntries(['labs_engine.py', 'labs_extended.py', 'labs_intelligence.py', 'labs_senior.py', 'labs_projects.py', 'labs_sqlite.py'].map(file => [file, readFileSync(join(labRoot, file), 'utf8')])),
   // Every lesson and Lab link with its contract, the same file the app reads.
   lessonLinks: (({ header, links }) => ({ header, links }))(JSON.parse(readFileSync(join(labRoot, 'labcode', 'lesson-links.json'), 'utf8'))),
 }) + '\n');

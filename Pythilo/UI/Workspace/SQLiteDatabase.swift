@@ -410,33 +410,48 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     // MARK: Schema
 
+    /// Schema and integrity checks must consume every row.
+    func metadata(_ sql: String, bindings: [SQLiteValue?] = []) throws -> [[SQLiteValue]] {
+        try execute(sql, bindings: bindings, limit: .max).rows
+    }
+
+    static let userSchemaName = "substr(lower(name), 1, 7) <> 'sqlite_'"
+
+    func tableKinds() throws -> [String: String] {
+        Dictionary(uniqueKeysWithValues: try metadata("PRAGMA main.table_list").map { ($0[1].display, $0[2].display) })
+    }
+
     func tables() throws -> [SQLiteTable] {
-        // table_list (SQLite 3.37, iOS 15.4) says which tables have no rowid and which are strict.
-        var flags: [String: (withoutRowID: Bool, strict: Bool, kind: String)] = [:]
-        if let listed = try? execute("PRAGMA main.table_list") {
-            for row in listed.rows where row.count >= 6 {
-                flags[row[1].display] = (row[4] == .integer(1), row[5] == .integer(1), row[2].display)
-            }
-        }
-        let listed = try execute("SELECT name, type, coalesce(sql, '') FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name")
-        return listed.rows.map { row in
+        let flags = Dictionary(uniqueKeysWithValues: try metadata("PRAGMA main.table_list").map { ($0[1].display, $0) })
+        let listed = try metadata("""
+            SELECT name, coalesce(sql, '') FROM main.sqlite_schema
+            WHERE type IN ('table', 'view') AND \(Self.userSchemaName) ORDER BY type, name
+            """)
+        return try listed.compactMap { row in
             let name = row[0].display
-            let sql = row[2].display
-            let flag = flags[name]
-            var kind = row[1].display
-            if kind == "table", flag?.kind == "virtual" || sql.range(of: #"^\s*CREATE\s+VIRTUAL"#, options: [.regularExpression, .caseInsensitive]) != nil {
-                kind = "virtual"
-            }
-            var withoutRowID = flag?.withoutRowID ?? false
-            if flag == nil, kind == "table" {
-                withoutRowID = sql.range(of: #"WITHOUT\s+ROWID"#, options: [.regularExpression, .caseInsensitive]) != nil
-            }
-            return SQLiteTable(name: name, kind: kind, sql: sql, withoutRowID: withoutRowID, strict: flag?.strict ?? false)
+            guard let flag = flags[name] else { throw SQLiteFailure(message: "The schema changed. Reload the database and try again.") }
+            let kind = flag[2].display
+            guard kind != "shadow" else { return nil }
+            return SQLiteTable(name: name, kind: kind, sql: row[1].display, withoutRowID: flag[4] == .integer(1), strict: flag[5] == .integer(1))
         }
     }
 
+    /// Inline INTEGER PRIMARY KEY DESC has its own primary key index.
+    /// A table-level PRIMARY KEY (id DESC) can still alias the rowid.
+    func rowidAlias(of table: String, columns: [SQLiteColumn]) throws -> String? {
+        let keys = columns.filter { $0.primaryKey > 0 }
+        guard keys.count == 1, keys[0].type.uppercased() == "INTEGER" else { return nil }
+        let indexes = try metadata("PRAGMA main.index_list(\(Self.quote(table)))")
+        return indexes.contains { $0[3] == .text("pk") } ? nil : keys[0].name
+    }
+
+    static func hiddenRowID(in columns: [SQLiteColumn]) -> String? {
+        let names = Set(columns.map { $0.name.lowercased() })
+        return ["rowid", "_rowid_", "oid"].first { !names.contains($0) }
+    }
+
     func columns(of table: String) throws -> [SQLiteColumn] {
-        try execute("PRAGMA main.table_xinfo(\(Self.quote(table)))").rows.compactMap { row in
+        try metadata("PRAGMA main.table_xinfo(\(Self.quote(table)))").compactMap { row in
             guard row.count >= 7 else { return nil }
             let hidden: Int = if case let .integer(value) = row[6] { Int(value) } else { 0 }
             guard hidden != 1 else { return nil }
@@ -454,7 +469,7 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     func foreignKeys(of table: String) throws -> [SQLiteForeignKey] {
         var keys: [Int: SQLiteForeignKey] = [:]
-        for row in try execute("PRAGMA main.foreign_key_list(\(Self.quote(table)))").rows where row.count >= 7 {
+        for row in try metadata("PRAGMA main.foreign_key_list(\(Self.quote(table)))") where row.count >= 7 {
             guard case let .integer(id) = row[0] else { continue }
             let to = row[4] == .null ? "" : row[4].display
             if keys[Int(id)] == nil {
@@ -468,13 +483,13 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     func indexes(of table: String) throws -> [SQLiteIndex] {
         let sql = Dictionary(
-            try execute("SELECT name, sql FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = ?", bindings: [.text(table)]).rows.map { ($0[0].display, $0[1] == .null ? nil : $0[1].display) },
+            try metadata("SELECT name, sql FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = ?", bindings: [.text(table)]).map { ($0[0].display, $0[1] == .null ? nil : $0[1].display) },
             uniquingKeysWith: { first, _ in first }
         )
-        return try execute("PRAGMA main.index_list(\(Self.quote(table)))").rows.compactMap { row in
+        return try metadata("PRAGMA main.index_list(\(Self.quote(table)))").compactMap { row in
             guard row.count >= 4 else { return nil }
             let name = row[1].display
-            let columns = (try? execute("PRAGMA main.index_info(\(Self.quote(name)))").rows.map { $0.count > 2 && $0[2] != .null ? $0[2].display : "(expression)" }) ?? []
+            let columns = (try? metadata("PRAGMA main.index_info(\(Self.quote(name)))").map { $0.count > 2 && $0[2] != .null ? $0[2].display : "(expression)" }) ?? []
             return SQLiteIndex(name: name, unique: row[2] == .integer(1), origin: row[3].display, columns: columns, sql: sql[name] ?? nil)
         }
     }

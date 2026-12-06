@@ -1,6 +1,6 @@
 # Pythilo
 
-**Real Python on your iPhone and iPad.** Pythilo is an IDE, a course and 136 interactive
+**Real Python on your iPhone and iPad.** Pythilo is an IDE, a course and 140 interactive
 algorithm and machine learning labs in one app. CPython 3.14 runs on the device itself: your code, your
 tests, your Django site and your debugger session never leave the phone. Execution
 works offline after the required packages and data have been downloaded.
@@ -69,7 +69,8 @@ open source (see [License](#license)).
   whole database exports as a SQL script. The SQL editor colours SQL, puts SQL keys and
   the table and column names above the keyboard, and offers ready statements for the
   table in view.
-- **Notebooks** that open and save ordinary `.ipynb` files.
+- **Notebooks** open and save ordinary `.ipynb` files. The offline `pythilo.plot` API
+  makes PNG line, scatter and bar charts, histograms, loss curves and confusion matrices.
 - **npm and React.** `npm install` fetches packages from the npm registry and checks
   each one's integrity; `npm run build` bundles with esbuild, which runs inside the app.
   A React and FastAPI template installs, builds and serves its site on the device.
@@ -92,7 +93,7 @@ Python extensions remain signed inside the app; their Python APIs download separ
 
 ### Learn
 
-- **498 lessons in 40 courses**, in Python, web and data, machine learning, AI and
+- **530 lessons in 42 courses**, in Python, web and data, machine learning, AI and
   algorithms tracks, with search across every lesson. Learn starts with two ways in:
   *I'm new to programming* opens First steps in programming (8 short lessons: run,
   predict, change a value, add a line, functions and `return`, read an error, write a
@@ -125,18 +126,20 @@ Python extensions remain signed inside the app; their Python APIs download separ
   pass of the earlier version still counts. **Try my code in the Lab** opens your lesson
   code in the Lab that traces it; where the two ask for different functions (topological
   order, Bellman-Ford), the differences and a commented adapter are shown before it runs.
+- **Transfer learning progress** moves passes and drafts between iOS and the browser
+  through a JSON file. Preview the merge, then find imported drafts under Your earlier code.
 - Reading and coding take turns on the whole screen on a phone, and sit side by side on
   an iPad.
 
 ### Labs
 
-136 labs in 19 topics that trace **your own code** while it runs, with scaling measurements where
-available. Seventy-four also run in the browser at [pythilo.com/labs](https://pythilo.com/labs/),
+140 labs in 20 topics that trace **your own code** while it runs, with scaling measurements where
+available. Seventy-eight also run in the browser at [pythilo.com/labs](https://pythilo.com/labs/),
 using the same tracer and correctness checks. Forty PyTorch Labs run in the app,
 including sixteen composed projects. Six train real pretrained BERT models with the UCI
-sentiment dataset, LoRA, domain transfer, exact resume and merged-artifact evaluation. Expand a topic or search by concept to find them. 127 Labs link to the lessons that teach them.
+sentiment dataset, LoRA, domain transfer, exact resume and merged-artifact evaluation. Expand a topic or search by concept to find them. 131 Labs link to the lessons that teach them.
 Every Lab has an About page that explains its algorithm: the idea, the steps, what it costs, where
-it is used and what to watch out for, with an illustration. It opens from the info button on a
+it is used and what to watch out for. It opens from the info button on a
 Lab's row, before any download, or from About inside the Lab. The same guides are on each Lab's page
 on the website.
 Correctness first, then time. The catalogue now covers Basics, Data structures,

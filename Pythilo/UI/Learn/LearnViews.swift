@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Courses grouped the way people choose them. Order inside a track is the order to take them.
 enum LearnTrack: String, CaseIterable, Identifiable {
@@ -52,8 +53,8 @@ enum LearnTrack: String, CaseIterable, Identifiable {
 
     private static let courses: [LearnTrack: [String]] = [
         .python: ["first-steps", "foundations", "deeper", "clean-code", "testing", "tools", "architecture", "async", "python-runtime", "python-systems"],
-        .web: ["web", "data", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"],
-        .ml: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "robust-ml-engineering"],
+        .web: ["web", "data", "applied-numpy", "sqlite", "pydantic", "fastapi-httpx", "data-formats", "data-practice", "testing-practice", "reliable-python"],
+        .ml: ["math", "ml", "ml-practice", "ml-evaluation", "ml-statistics", "ml-production", "ml-systems", "deep-learning-practice", "pytorch-training", "computer-vision", "robust-ml-engineering"],
         .ai: ["llm", "ai", "ai-building-blocks", "ai-production", "ai-systems", "transformer-engineering", "finetuning-projects", "alignment-engineering"],
         .projects: ["algorithms", "algorithm-patterns", "senior-projects"],
     ]
@@ -105,6 +106,12 @@ struct LearnView: View {
                             .accessibilityIdentifier("learn-continue")
                         }
                         ProgressStrip()
+                        NavigationLink {
+                            LearnTransferView()
+                        } label: {
+                            Label("Transfer learning progress", systemImage: "arrow.left.arrow.right")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
                         if let interview = library.interview, showHidden || !hidden.courses.contains(interview.id) {
                             NavigationLink(value: interview) { PracticeCard(course: interview) }
                                 .buttonStyle(.app)
@@ -1040,6 +1047,8 @@ private struct InstalledLessonView: View {
     @State private var showsKeptNotice = false
     @State private var hidesChangeNotice = false
     @State private var showsEarlierCode = false
+    @State private var shareLesson = false
+    @State private var lessonHost = MCPHost.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
 
@@ -1097,6 +1106,11 @@ private struct InstalledLessonView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Share lesson with an MCP client", systemImage: "point.3.connected.trianglepath.dotted") {
+                    shareLesson = true
+                }
+            }
             if isInterview {
                 ToolbarItem(placement: .primaryAction) {
                     Text(timerInterval: started...started.addingTimeInterval(TimeInterval((lesson.minutes ?? 25) * 60)), countsDown: true)
@@ -1116,8 +1130,29 @@ private struct InstalledLessonView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $shareLesson) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Connect a lesson").font(.title2.bold())
+                    Text("The local connection uses unencrypted HTTP. Use a trusted network. The client can read this lesson and draft for up to 30 minutes while the lesson is open.")
+                        .foregroundStyle(AppTheme.secondary)
+                    if lessonHost.isRunning, lessonHost.lessonAccess?.id == lesson.id {
+                        MCPActiveCard(host: lessonHost)
+                    } else {
+                        Button(lessonHost.isRunning ? "Switch sharing to this lesson" : "Start read-only sharing", action: startLessonSharing)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    if let failure = lessonHost.failure { Text(failure).foregroundStyle(AppTheme.coralInk) }
+                }
+                .padding()
+            }
+            .background(AppTheme.background)
+        }
         .onAppear(perform: load)
-        .onDisappear(perform: saveDraft)
+        .onDisappear {
+            saveDraft()
+            if lessonHost.lessonAccess?.id == lesson.id { lessonHost.stop() }
+        }
         .onChange(of: code) { saveDraft() }
     }
 
@@ -1683,17 +1718,43 @@ private struct InstalledLessonView: View {
         #endif
     }
 
+    private func startLessonSharing() {
+        lessonHost.start(lesson: MCPLessonAccess(id: lesson.id, title: lesson.title, context: {
+            [
+                "course": ["id": course.id, "title": course.title, "prerequisites": course.prerequisites ?? []],
+                "lesson": ["id": lesson.id, "title": lesson.title, "task_revision": lesson.currentRevision, "task": lesson.task],
+                "concepts": sections.map(\.title), "starter": lesson.starter, "code": code,
+                "revision": MCPTools.textRevision(code), "hints_shown": hintsShown,
+                "hint_preference": hintsShown == 0 ? "Ask guiding questions" : "Give a hint up to the learner’s current level",
+                "last_check": [
+                    "revision": checkedCode.map { MCPTools.textRevision($0) } as Any? ?? NSNull(),
+                    "error": reportError as Any? ?? NSNull(),
+                    "results": results.map { ["name": $0.name, "passed": $0.ok] },
+                ],
+            ]
+        }, edit: { replacement, expected in
+            guard MCPTools.textRevision(code) == expected else { throw MCPFailure("The editor changed. Read learn_context again.") }
+            guard drafts.save(replacement, for: lesson) else { throw MCPFailure("The lesson draft could not be saved.") }
+            code = replacement
+            return MCPTools.textRevision(replacement)
+        }, check: { expected in
+            guard MCPTools.textRevision(code) == expected else { throw MCPFailure("The editor changed. Read learn_context again.") }
+            guard !session.isBusy, storeDraft() else { throw MCPFailure("Python is busy or the draft could not be saved.") }
+            shareLesson = false
+            check()
+        }))
+    }
+
     private func saveDraft() { _ = storeDraft() }
 
     /// False when the code could not be saved, so the draft file does not hold it.
     private func storeDraft() -> Bool {
-        guard !code.isEmpty else { return true }
         return drafts.save(code, for: lesson)
     }
 
     /// Puts kept code back in the editor. Code of the learner's own there is kept first.
     private func putBack(_ draft: KeptDraft) -> Bool {
-        if !code.isEmpty, code != lesson.starter, code != draft.code {
+        if code != lesson.starter, code != draft.code {
             guard (try? drafts.keep(code, lessonID: lesson.id, revision: lesson.currentRevision)) != nil else { return false }
         }
         code = draft.code
@@ -1703,8 +1764,15 @@ private struct InstalledLessonView: View {
     }
 
     private func run() {
-        saveDraft()
+        guard !session.isBusy else { return }
         bridge.dismissKeyboard()
+        guard storeDraft() else {
+            results = []
+            checkedCode = code
+            reportError = "Your code could not be saved, so it was not run."
+            reportKind = .check
+            return
+        }
         let url = CourseLibrary.draftURL(lesson)
         submitScript(url, label: lesson.title)
     }
@@ -1712,7 +1780,15 @@ private struct InstalledLessonView: View {
     /// Runs one of the lesson's own examples, as it is printed in the text.
     private func runExample(_ source: String) {
         let url = CourseLibrary.draftURL(lesson).deletingLastPathComponent().appending(path: "example.py")
-        try? source.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try source.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            results = []
+            checkedCode = nil
+            reportError = "The example could not be saved."
+            reportKind = .check
+            return
+        }
         submitScript(url, label: "Example")
     }
 
@@ -1857,6 +1933,85 @@ struct MarkdownBlocks: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+        }
+    }
+}
+
+private struct LearnTransferFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw LearnTransfer.Invalid.file }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+private struct LearnTransferView: View {
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var file: LearnTransferFile?
+    @State private var incoming: LearnTransfer?
+    @State private var preview = LearnTransfer.Preview()
+    @State private var status: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Button("Export progress and drafts", systemImage: "square.and.arrow.up") {
+                    do {
+                        file = LearnTransferFile(data: try CourseLibrary.shared.exportLearn())
+                        exporting = true
+                    } catch {
+                        status = error.localizedDescription
+                    }
+                }
+                Button("Choose a Pythilo transfer file", systemImage: "square.and.arrow.down") {
+                    importing = true
+                }
+            } footer: {
+                Text("Move Learn progress and lesson code between Pythilo and pythilo.com using a JSON file.")
+            }
+            if let incoming {
+                Section {
+                    LabeledContent("Pass records to add or update", value: "\(preview.passes)")
+                    LabeledContent("Draft copies to keep", value: "\(preview.drafts)")
+                    if preview.unavailable > 0 {
+                        LabeledContent("Lessons missing from this version", value: "\(preview.unavailable)")
+                    }
+                    Button("Merge progress and drafts") {
+                        do {
+                            let merged = try CourseLibrary.shared.mergeLearn(incoming, apply: true)
+                            self.incoming = nil
+                            status = "Merged \(merged.passes) pass records and \(merged.drafts) draft copies."
+                        } catch {
+                            status = "Import was interrupted. Choose the same file to finish. \(error.localizedDescription)"
+                        }
+                    }
+                } header: {
+                    Text("Preview import")
+                } footer: {
+                    Text("Open Your earlier code inside a lesson to find imported drafts.")
+                }
+            }
+            if let status { Text(status).accessibilityAddTraits(.updatesFrequently) }
+        }
+        .navigationTitle("Transfer Learn progress")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                let transfer = try LearnTransfer.read(result.get())
+                preview = try CourseLibrary.shared.mergeLearn(transfer, apply: false)
+                incoming = transfer
+                status = nil
+            } catch {
+                incoming = nil
+                status = error.localizedDescription
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: file, contentType: .json, defaultFilename: "pythilo-learn") { result in
+            if case let .failure(error) = result { status = error.localizedDescription }
         }
     }
 }

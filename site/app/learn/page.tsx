@@ -3,6 +3,7 @@ import Link from "next/link";
 import { APP_URL, SiteFooter, SiteHeader } from "@/components/site-header";
 import { LearnIcon } from "@/components/learn/icon";
 import { LearnBrowser } from "@/components/learn/learn-browser";
+import { ProgressTransfer } from "@/components/learn/progress-transfer";
 import { ProgressNote } from "@/components/learn/lesson-links";
 import { courses } from "@/lib/courses";
 import { learnCatalog } from "@/lib/learn-catalog";
@@ -34,6 +35,7 @@ export default function LearnPage() {
           <Link href="/labs/" className="pill-button"><LearnIcon name="flask" size={18} />Labs</Link>
         </p>
         <ProgressNote />
+        <ProgressTransfer lessonIDs={courses.flatMap(course => course.lessons.map(lesson => `${course.id}/${lesson.id}`))} />
       </>} />
 
       <section className="learn-more" aria-labelledby="learn-more-title">

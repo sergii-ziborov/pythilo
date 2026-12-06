@@ -76,6 +76,11 @@
       "section": "Artificial intelligence"
     },
     {
+      "id": "sqlite-workshop",
+      "title": "SQLite workshop",
+      "section": "Basics"
+    },
+    {
       "id": "robust-training",
       "title": "Robust training mechanisms",
       "section": "Machine learning"
@@ -232,6 +237,10 @@
     "torchrobustproject": "robustness-projects",
     "torchuncertaintyproject": "robustness-projects",
     "torchpreferenceproject": "alignment-projects",
-    "torchmoeproject": "alignment-projects"
+    "torchmoeproject": "alignment-projects",
+    "sqlitequeryplan": "sqlite-workshop",
+    "sqliteindexcost": "sqlite-workshop",
+    "sqlitetransaction": "sqlite-workshop",
+    "sqlitefkrollback": "sqlite-workshop"
   }
 }

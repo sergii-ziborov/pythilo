@@ -331,7 +331,7 @@ def _current_directory():
 def _perform(job):
     kind = job.get("kind")
     if kind == "script":
-        run_script(job["path"], job.get("args") or [])
+        run_script(job["path"], job.get("args") or [], source=job.get("mcp_source"))
     elif kind == "debug":
         from . import debugger
 
@@ -394,17 +394,18 @@ def main_module_for(path):
     return module
 
 
-def prepare_script(path, args):
+def prepare_script(path, args, *, source=None):
     path = os.path.abspath(path)
-    with open(path, "rb") as handle:
-        source = handle.read()
+    if source is None:
+        with open(path, "rb") as handle:
+            source = handle.read()
     code = compile(source, path, "exec", dont_inherit=True)
     sys.argv[:] = [path, *args]
     sys.path.insert(0, os.path.dirname(path))
     return code, main_module_for(path)
 
 
-def run_script(path, args):
-    code, module = prepare_script(path, args)
+def run_script(path, args, *, source=None):
+    code, module = prepare_script(path, args, source=source)
     exec(code, module.__dict__)
 

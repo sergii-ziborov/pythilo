@@ -26,10 +26,8 @@ export default function Page() {
 
     <h2 id="permissions">What it may do</h2>
     <p>Each permission is <span className="ui">Allowed</span>, <span className="ui">Ask each time</span> or <span className="ui">Not allowed</span>:</p>
-    <Table head={["Permission", "Default"]} rows={[
-      ["Read project files", "Allowed"], ["Edit files", "Allowed"], ["Run, test, debug", "Ask each time"], ["Install packages", "Ask each time"], ["Git commit", "Ask each time"], ["Git push", "Not allowed"],
-    ]} />
-    <p>The client sees one project only, and not its <code>.git</code>, <code>.pythilo</code> or <code>__pycache__</code> folders. Every write checks that the file has not changed underneath it. Your Git tokens are never shown to it; a permitted push uses them on the device.</p>
+    <p>Review the permissions for each connection before sharing. Keep editing, execution, package installation and Git changes disabled until you need them.</p>
+    <p>The file tools work within the shared project and exclude <code>.git</code>, <code>.pythilo</code> and <code>__pycache__</code>. Text replacements require the revision returned by a read. Python code you allow to run uses Pythilo’s file and network access. A permitted Git push uses your credentials on the device.</p>
 
     <h2 id="requests">Requests and activity</h2>
     <p>When a permission is set to ask, a card says what the client wants to do, with <span className="ui">Deny</span> and <span className="ui">Allow once</span>. A request nobody answers is denied after two minutes. <span className="ui">Recent</span> lists what the client did.</p>
@@ -42,7 +40,7 @@ export default function Page() {
 
     <h2 id="good-to-know">Good to know</h2>
     <Note warn title="Your network, your client">
-      <p>The local connection is plain HTTP on your network, protected by a token that changes every time you share. Use it on networks you trust, such as your home, not on public Wi-Fi.</p>
+      <p>The local connection sends its bearer token and project data over unencrypted HTTP. Use it on a trusted network. Each time you start sharing, Pythilo generates a new token.</p>
       <p>What the AI client does with your code is up to it and its provider&apos;s terms: Pythilo sends the project to the client you connect, and nowhere else.</p>
     </Note>
     <Pager slug="connect-ai" />

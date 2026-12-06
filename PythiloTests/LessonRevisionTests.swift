@@ -44,6 +44,18 @@ final class LessonRevisionTests: XCTestCase {
 
     private let oldCode = "for n in [1, 2, 3]:\n    print(n)\n"
 
+    func testEmptyDraftAndStaleWriterKeepBothVersions() throws {
+        let earlier = try lesson()
+        let current = try lesson(revision: 2)
+        XCTAssertTrue(store.save("", for: current))
+        XCTAssertEqual(store.open(current).code, "")
+        XCTAssertNil(store.open(earlier).code)
+        XCTAssertFalse(store.save(oldCode, for: earlier))
+        XCTAssertEqual(store.open(current).code, "")
+        XCTAssertEqual(store.recordedRevision("loops"), 2)
+        XCTAssertEqual(store.keptDrafts("loops").map(\.code), [oldCode])
+    }
+
     // MARK: Drafts
 
     func testLessonWithoutRevisionIsRevisionOne() throws {

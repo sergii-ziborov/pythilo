@@ -6,7 +6,7 @@ import PythiloGit
 import UIKit
 
 enum MCPPermission: String, CaseIterable, Identifiable, Sendable {
-    case read, edit, run, packages, commit, push
+    case read, edit, run, packages, commit, push, lessonRead, lessonEdit, lessonCheck
 
     var id: String { rawValue }
 
@@ -18,6 +18,9 @@ enum MCPPermission: String, CaseIterable, Identifiable, Sendable {
         case .packages: "Install packages"
         case .commit: "Git commit"
         case .push: "Git push"
+        case .lessonRead: "Read the lesson and its draft"
+        case .lessonEdit: "Edit the lesson draft"
+        case .lessonCheck: "Run lesson checks"
         }
     }
 }
@@ -44,6 +47,14 @@ struct MCPApprovalRequest: Identifiable {
     let answer: (Bool) -> Void
 }
 
+struct MCPLessonAccess {
+    let id: String
+    let title: String
+    let context: () -> [String: Any]
+    let edit: (String, String) throws -> String
+    let check: (String) throws -> Void
+}
+
 struct MCPActivity: Identifiable {
     let id = UUID()
     let date = Date()
@@ -59,22 +70,32 @@ final class MCPHost {
     static let shared = MCPHost()
 
     private(set) var project: Project?
+    private(set) var lessonAccess: MCPLessonAccess?
     private(set) var port: UInt16?
     private(set) var token = ""
     private(set) var failure: String?
     private(set) var clientName: String?
     private(set) var activity: [MCPActivity] = []
     private(set) var pending: [MCPApprovalRequest] = []
-    var grants: [MCPPermission: MCPGrant] = [
-        .read: .allow, .edit: .allow, .run: .ask, .packages: .ask, .commit: .ask, .push: .deny,
-    ]
+    var grants: [MCPPermission: MCPGrant] = [:]
+    var permissions: [MCPPermission] {
+        lessonAccess == nil ? [.read, .edit, .run, .packages, .commit, .push] : [.lessonRead, .lessonEdit, .lessonCheck]
+    }
+    var sharedTitle: String { lessonAccess?.title ?? project?.name ?? "" }
     /// Set by the open workspace, so edits reach its buffers at once.
     weak var workspace: WorkspaceModel?
-    var allowsLoopbackOnly = false
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "pythilo.mcp")
-    private var revision = 0
+    private var expiration: Task<Void, Never>?
+    private var expiresAt: ContinuousClock.Instant?
+    private var activeRun: String?
+    private var analyzing = false
+
+    private var sessionValid: Bool {
+        guard let expiresAt else { return false }
+        return !token.isEmpty && ContinuousClock.now < expiresAt
+    }
 
     var isRunning: Bool { port != nil }
 
@@ -96,8 +117,22 @@ final class MCPHost {
     func start(project: Project) {
         stop()
         self.project = project
+        grants = [.read: .allow]
+        startListener()
+    }
+
+    func start(lesson: MCPLessonAccess) {
+        stop()
+        lessonAccess = lesson
+        grants = [.lessonRead: .allow]
+        startListener()
+    }
+
+    private func startListener() {
         failure = nil
         token = Self.newToken()
+        expiresAt = ContinuousClock.now.advanced(by: .seconds(30 * 60))
+        let session = token
         do {
             let parameters = NWParameters.tcp
             parameters.allowLocalEndpointReuse = true
@@ -109,10 +144,11 @@ final class MCPHost {
                 default: (nil, nil)
                 }
                 Task { @MainActor in
-                    if let port = snapshot.0 { self?.port = port }
+                    guard let self, self.token == session else { return }
+                    if let port = snapshot.0 { self.port = port }
                     if let message = snapshot.1 {
-                        self?.failure = message
-                        self?.port = nil
+                        self.stop()
+                        self.failure = message
                     }
                 }
             }
@@ -121,20 +157,34 @@ final class MCPHost {
             }
             listener.start(queue: queue)
             self.listener = listener
-            log("Waiting for a client on \(project.name)")
+            expiration = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(30 * 60)) } catch { return }
+                guard let self, self.token == session else { return }
+                self.stop()
+                self.log("Local connection expired")
+            }
+            log("Waiting for a client on \(sharedTitle)")
         } catch {
+            stop()
             failure = error.localizedDescription
         }
     }
 
     func stop() {
+        expiration?.cancel()
+        expiration = nil
+        expiresAt = nil
+        activeRun = nil
         listener?.cancel()
         listener = nil
+        project = nil
+        lessonAccess = nil
         port = nil
         clientName = nil
         token = ""
-        for request in pending { request.answer(false) }
+        let requests = pending
         pending = []
+        for request in requests { request.answer(false) }
     }
 
     func log(_ text: String) {
@@ -143,7 +193,8 @@ final class MCPHost {
     }
 
     func answer(_ request: MCPApprovalRequest, allow: Bool) {
-        pending.removeAll { $0.id == request.id }
+        guard let index = pending.firstIndex(where: { $0.id == request.id }) else { return }
+        pending.remove(at: index)
         log("\(allow ? "Allowed" : "Denied"): \(request.summary)")
         request.answer(allow)
     }
@@ -179,7 +230,7 @@ final class MCPHost {
         guard request.path == "/mcp" || request.path == "/" else {
             return HTTPRequest.response(status: "404 Not Found", body: Data("{}".utf8))
         }
-        guard !token.isEmpty, Self.constantTimeEquals(request.headers["authorization"] ?? "", "Bearer \(token)") else {
+        guard sessionValid, Self.constantTimeEquals(request.headers["authorization"] ?? "", "Bearer \(token)") else {
             return HTTPRequest.response(status: "401 Unauthorized", body: Data(#"{"error":"A valid bearer token is required."}"#.utf8))
         }
         switch request.method {
@@ -218,12 +269,14 @@ final class MCPHost {
                 "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pythilo", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"],
-                "instructions": "This is one Python project on the user's iPhone or iPad. Code runs on the device, in CPython 3.14, with no subprocesses. Call capabilities first. Writes need the revision a read returned.",
+                "instructions": lessonAccess == nil
+                    ? "This is one Python project on the user's iPhone or iPad. Call capabilities first. Writes need the revision a read returned."
+                    : "The user shared the lesson open in Learn. Start with learn_context and follow the requested hint level. No reference solution is shared.",
             ])
         case "ping":
             return Self.rpcResult(id, [:])
         case "tools/list":
-            return Self.rpcResult(id, ["tools": MCPTools.definitions])
+            return Self.rpcResult(id, ["tools": lessonAccess == nil ? MCPTools.definitions : MCPTools.lessonDefinitions])
         case "tools/call":
             let name = params["name"] as? String ?? ""
             let arguments = params["arguments"] as? [String: Any] ?? [:]
@@ -240,6 +293,8 @@ final class MCPHost {
     }
 
     private func require(_ permission: MCPPermission, _ summary: String, detail: String) async throws {
+        let connectionToken = token
+        guard sessionValid else { throw MCPFailure("The local connection ended.") }
         switch grants[permission] ?? .deny {
         case .allow:
             return
@@ -257,7 +312,9 @@ final class MCPHost {
                     }
                 }
             }
-            guard allowed else { throw MCPFailure("The user did not approve this: \(summary).") }
+            guard allowed, sessionValid, token == connectionToken, (grants[permission] ?? .deny) != .deny else {
+                throw MCPFailure("Approval expired or permission changed: \(summary).")
+            }
         }
     }
 
@@ -267,8 +324,8 @@ final class MCPHost {
     }
 
     private func call(_ name: String, _ arguments: [String: Any]) async throws -> [String: Any] {
+        if let lessonAccess { return try await callLesson(lessonAccess, name: name, arguments: arguments) }
         let root = try root()
-        workspace?.saveAll()
         switch name {
         case "capabilities":
             return [
@@ -276,8 +333,8 @@ final class MCPHost {
                 "device": UIDevice.current.model,
                 "python": RunSession.shared.pythonVersion ?? "starting",
                 "runtime_fingerprint": Self.fingerprint(),
-                "limits": ["no subprocess or multiprocessing", "compiled packages only if bundled", "stops when iOS suspends the app"],
-                "permissions": Dictionary(uniqueKeysWithValues: MCPPermission.allCases.map { ($0.rawValue, (grants[$0] ?? .deny).rawValue) }),
+                "limits": ["no subprocess or multiprocessing", "Python shares the app’s file permissions", "compiled packages only if bundled", "stops when iOS suspends the app"],
+                "permissions": Dictionary(uniqueKeysWithValues: permissions.map { ($0.rawValue, (grants[$0] ?? .deny).rawValue) }),
                 "running": RunSession.shared.isBusy,
             ]
         case "list_files":
@@ -287,52 +344,58 @@ final class MCPHost {
         case "read_file":
             try await require(.read, "Read a file", detail: "")
             let path = try MCPTools.safePath(arguments["path"], root: root)
-            let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
+            saveSharedBuffers()
+            let file = try MCPTools.readText(at: path, in: root)
             log("Read \(path)")
-            return ["path": path, "text": text, "revision": MCPTools.revision(text)]
+            return ["path": path, "text": file.text, "revision": file.revision]
         case "write_file":
-            let path = try MCPTools.safePath(arguments["path"], root: root)
+            let path = try MCPTools.safePath(arguments["path"], root: root, allowMissing: true)
             guard let text = arguments["text"] as? String else { throw MCPFailure("text is required.") }
             try await require(.edit, "Edit \(path)", detail: "\(text.utf8.count) bytes")
-            let url = root.appending(path: path)
-            let existing = try? String(contentsOf: url, encoding: .utf8)
-            if let existing {
-                guard let expected = arguments["expected_revision"] as? String else {
-                    throw MCPFailure("\(path) exists. Read it first and send expected_revision.")
-                }
-                guard expected == MCPTools.revision(existing) else {
-                    throw MCPFailure("Conflict: \(path) changed since that revision. Read it again. Nothing was written.")
-                }
+            saveSharedBuffers()
+            let revision = try MCPTools.writeText(text, at: path, in: root, expectedRevision: arguments["expected_revision"] as? String)
+            if workspace?.project.id == project?.id {
+                workspace?.reloadTree()
+                workspace?.reloadChangedBuffers()
+                workspace?.refreshGit()
             }
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            workspace?.reloadTree()
-            workspace?.reloadChangedBuffers()
-            workspace?.refreshGit()
-            revision += 1
             log("Edited \(path)")
-            return ["path": path, "revision": MCPTools.revision(text)]
+            return ["path": path, "revision": revision]
         case "diagnostics":
             try await require(.read, "Read diagnostics", detail: "")
             let path = try MCPTools.safePath(arguments["path"], root: root)
-            let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
-            return ["path": path, "problems": try await MCPTools.check(text, path: path)]
+            saveSharedBuffers()
+            let file = try MCPTools.readText(at: path, in: root)
+            guard !analyzing else { throw MCPFailure("Diagnostics is already running.") }
+            analyzing = true
+            defer { analyzing = false }
+            let connectionToken = token
+            let problems = try await MCPTools.check(file.text, path: path)
+            guard sessionValid, token == connectionToken, grants[.read] != .deny else {
+                throw MCPFailure("The read permission or connection ended.")
+            }
+            return ["path": path, "problems": problems]
         case "run":
             let path = try MCPTools.safePath(arguments["path"], root: root)
             try await require(.run, "Run \(path)", detail: "python \(path)")
+            saveSharedBuffers()
+            let file = try MCPTools.readText(at: path, in: root)
             log("Ran \(path)")
-            return try await execute(["kind": "script", "path": root.appending(path: path).path, "root": root.path, "cwd": root.path], label: path, timeout: arguments["timeout_seconds"] as? Double)
+            return try await execute(["kind": "script", "path": root.appending(path: path).path, "mcp_source": file.text, "root": root.path, "cwd": root.path], label: path, timeout: arguments["timeout_seconds"] as? Double)
         case "test":
             let args = arguments["args"] as? String ?? "-q"
             try await require(.run, "Run tests", detail: "pytest \(args)")
+            saveSharedBuffers()
             log("Ran pytest \(args)")
             return try await execute(["kind": "shell", "line": "pytest \(args)", "root": root.path, "cwd": root.path], label: "pytest", timeout: arguments["timeout_seconds"] as? Double)
         case "stop":
             try await require(.run, "Stop the running code", detail: "")
+            guard let activeRun, activeRun == RunSession.shared.activeRunID else { throw MCPFailure("This connection has no active run.") }
             RunSession.shared.stop()
             return ["phase": String(describing: RunSession.shared.phase)]
         case "output":
             try await require(.read, "Read output", detail: "")
+            guard let activeRun, activeRun == RunSession.shared.activeRunID else { return ["phase": "idle", "output": ""] }
             return ["phase": String(describing: RunSession.shared.phase), "output": MCPTools.outputText()]
         case "package_install":
             guard let package = arguments["package"] as? String, !package.isEmpty, !package.contains(" ") else {
@@ -359,6 +422,7 @@ final class MCPHost {
         case "git_commit":
             guard let message = arguments["message"] as? String else { throw MCPFailure("message is required.") }
             try await require(.commit, "Commit: \(message)", detail: "All changed files")
+            saveSharedBuffers()
             let repository = ProjectRepository(worktree: root)
             try repository.stage([])
             let commit = try repository.commit(message: message, author: GitTerminal.author, email: GitTerminal.email)
@@ -377,6 +441,38 @@ final class MCPHost {
         }
     }
 
+    private func callLesson(_ access: MCPLessonAccess, name: String, arguments: [String: Any]) async throws -> [String: Any] {
+        switch name {
+        case "capabilities":
+            return ["lesson": access.title, "permissions": Dictionary(uniqueKeysWithValues: permissions.map { ($0.rawValue, (grants[$0] ?? .deny).rawValue) })]
+        case "learn_context":
+            try await require(.lessonRead, "Read \(access.title)", detail: "")
+            return access.context()
+        case "learn_edit":
+            guard let code = arguments["code"] as? String, let revision = arguments["expected_revision"] as? String else {
+                throw MCPFailure("Send code and expected_revision from learn_context.")
+            }
+            try await require(.lessonEdit, "Edit \(access.title)", detail: "\(code.utf8.count) bytes")
+            let updated = try access.edit(code, revision)
+            log("Edited the lesson draft")
+            return ["revision": updated]
+        case "learn_check":
+            guard let revision = arguments["expected_revision"] as? String else {
+                throw MCPFailure("Send expected_revision from learn_context.")
+            }
+            try await require(.lessonCheck, "Check \(access.title)", detail: "")
+            try access.check(revision)
+            log("Started a lesson check")
+            return ["status": "checking", "revision": revision]
+        default:
+            throw MCPFailure("This connection shares the open lesson.")
+        }
+    }
+
+    private func saveSharedBuffers() {
+        if workspace?.project.id == project?.id { workspace?.saveAll() }
+    }
+
     private func execute(_ job: [String: Any], label: String, timeout: Double?) async throws -> [String: Any] {
         let session = RunSession.shared
         guard session.phase == .idle else {
@@ -386,9 +482,12 @@ final class MCPHost {
         guard let id = session.submit(job, label: label) else {
             throw MCPFailure("Python is busy.")
         }
+        activeRun = id
+        let connectionToken = token
         let deadline = Date().addingTimeInterval(min(timeout ?? 60, 300))
         while session.lastOutcome?.id != id, Date() < deadline {
             try await Task.sleep(for: .milliseconds(100))
+            guard sessionValid, token == connectionToken else { throw MCPFailure("The local connection ended.") }
         }
         let base: [String: Any] = [
             "run_id": id,
@@ -399,8 +498,11 @@ final class MCPHost {
         guard let outcome = session.lastOutcome, outcome.id == id else {
             return base.merging(["status": "still_running"]) { $1 }
         }
-        workspace?.reloadTree()
-        workspace?.refreshGit()
+        activeRun = nil
+        if workspace?.project.id == project?.id {
+            workspace?.reloadTree()
+            workspace?.refreshGit()
+        }
         var result = base
         result["status"] = outcome.status
         result["exit_code"] = outcome.code

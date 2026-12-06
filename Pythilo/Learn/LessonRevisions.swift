@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension Lesson {
@@ -69,39 +70,47 @@ struct LessonDraftStore: Sendable {
     func migrate(_ lesson: Lesson) -> Migration {
         let current = lesson.currentRevision, recorded = recordedRevision(lesson.id)
         let draft = draftURL(lesson.id)
-        guard recorded < current, let code = try? String(contentsOf: draft, encoding: .utf8) else { return .none }
-        // Nothing of the learner's in it: empty, or already the new starting code.
-        if code.isEmpty || code == lesson.starter {
-            record(current, for: lesson.id)
+        guard recorded < current else { return .none }
+        let code: String
+        do {
+            code = try String(contentsOf: draft, encoding: .utf8)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             return .none
+        } catch {
+            return .failed(KeptDraft(url: draft, revision: recorded, code: "", saved: nil))
         }
-        let kept: KeptDraft
-        if let same = keptDrafts(lesson.id).first(where: { $0.revision == recorded && $0.code == code }) {
-            // Kept already by a move that stopped before it finished.
-            do { try files.removeItem(at: draft) } catch { return .failed(KeptDraft(url: draft, revision: recorded, code: code, saved: nil)) }
-            kept = same
-        } else {
-            let target = freeKeptURL(lesson.id, revision: recorded)
-            do { try files.moveItem(at: draft, to: target) } catch { return .failed(KeptDraft(url: draft, revision: recorded, code: code, saved: nil)) }
-            kept = KeptDraft(url: target, revision: recorded, code: code, saved: Self.modified(target))
+        let original = KeptDraft(url: draft, revision: recorded, code: code, saved: Self.modified(draft))
+        if code == lesson.starter {
+            return record(current, for: lesson.id) ? .none : .failed(original)
         }
-        record(current, for: lesson.id)
-        return .moved(kept)
+        do {
+            let kept = try keep(code, lessonID: lesson.id, revision: recorded)
+            try files.removeItem(at: draft)
+            guard record(current, for: lesson.id) else { return .failed(kept) }
+            return .moved(kept)
+        } catch {
+            return .failed(original)
+        }
     }
 
     /// The draft for the lesson's current revision, after moving one for an earlier
     /// revision aside. Nil code: start from the lesson's starter.
     func open(_ lesson: Lesson) -> (code: String?, migration: Migration) {
+        guard recordedRevision(lesson.id) <= lesson.currentRevision else { return (nil, .none) }
         let migration = migrate(lesson)
         if case .failed = migration { return (nil, migration) }
         let code = try? String(contentsOf: draftURL(lesson.id), encoding: .utf8)
-        return (code?.isEmpty == false ? code : nil, migration)
+        return (code, migration)
     }
 
     /// Saves the code as the draft for the lesson's current revision. Refuses, and returns
     /// false, while a draft for an earlier revision cannot be moved aside.
     @discardableResult
     func save(_ code: String, for lesson: Lesson) -> Bool {
+        if recordedRevision(lesson.id) > lesson.currentRevision {
+            _ = try? keep(code, lessonID: lesson.id, revision: lesson.currentRevision)
+            return false
+        }
         if case .failed = migrate(lesson) { return false }
         // The revision first: a draft is never left marked with an earlier one.
         if storedRevision(lesson.id) != lesson.currentRevision {
@@ -123,6 +132,18 @@ struct LessonDraftStore: Sendable {
         let target = freeKeptURL(lessonID, revision: revision)
         try code.write(to: target, atomically: true, encoding: .utf8)
         return KeptDraft(url: target, revision: revision, code: code, saved: Self.modified(target))
+    }
+
+    func transferDrafts(_ lessonID: String) throws -> [LearnTransfer.Draft] {
+        var drafts = keptDrafts(lessonID).map { LearnTransfer.Draft(revision: $0.revision, code: $0.code) }
+        let current = folder(lessonID).appending(path: "solution.py")
+        do {
+            let code = try String(contentsOf: current, encoding: .utf8)
+            drafts.append(.init(revision: recordedRevision(lessonID), code: code))
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            // No active draft.
+        }
+        return drafts
     }
 
     /// Everything kept for the lesson, oldest revision first.
@@ -194,12 +215,74 @@ struct LessonCompletions {
     }
 
     /// Records a pass at the lesson's current revision. The revision recorded never goes down.
-    func record(_ lesson: Lesson) {
+    func record(_ lesson: Lesson) { record(lesson.id, revision: lesson.currentRevision) }
+
+    func record(_ lessonID: String, revision: Int) {
         var lessons = lessons
-        lessons.insert(lesson.id)
+        lessons.insert(lessonID)
         defaults.set(Array(lessons), forKey: Self.lessonsKey)
         var revisions = revisions
-        revisions[lesson.id] = max(revisions[lesson.id] ?? 1, lesson.currentRevision)
+        revisions[lessonID] = max(revisions[lessonID] ?? 1, revision)
         defaults.set(revisions, forKey: Self.revisionsKey)
+    }
+}
+
+
+/// An offline interchange file shared with the website. Drafts are imported into the
+/// lesson's kept copies so a saved editor buffer on either device stays intact.
+struct LearnTransfer: Codable, Sendable {
+    static let maximumBytes = 8 * 1024 * 1024
+    let format: String
+    let version: Int
+    let lessons: [Entry]
+
+    struct Entry: Codable, Sendable {
+        let course: String
+        let lesson: String
+        let passed: Int?
+        let drafts: [Draft]
+    }
+
+    struct Draft: Codable, Sendable {
+        let revision: Int
+        let sha256: String
+        let code: String
+
+        init(revision: Int, code: String) {
+            self.revision = revision
+            self.code = code
+            self.sha256 = Self.hash(code)
+        }
+
+        static func hash(_ code: String) -> String {
+            SHA256.hash(data: Data(code.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    struct Preview: Equatable {
+        var passes = 0
+        var drafts = 0
+        var unavailable = 0
+    }
+
+    enum Invalid: LocalizedError {
+        case file
+        var errorDescription: String? { "Choose a valid Pythilo Learn transfer file (up to 8 MB)." }
+    }
+
+    static func read(_ url: URL) throws -> Self {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let reader = try FileHandle(forReadingFrom: url)
+        defer { try? reader.close() }
+        guard let data = try reader.read(upToCount: maximumBytes + 1), data.count <= maximumBytes else { throw Invalid.file }
+        let transfer = try JSONDecoder().decode(Self.self, from: data)
+        guard transfer.format == "pythilo.learn", transfer.version == 1,
+              transfer.lessons.allSatisfy({ entry in
+                  !entry.course.isEmpty && !entry.lesson.isEmpty &&
+                      (entry.passed.map { (1...Int(Int32.max)).contains($0) } ?? true) &&
+                      entry.drafts.allSatisfy { (1...Int(Int32.max)).contains($0.revision) && $0.sha256 == Draft.hash($0.code) }
+              }) else { throw Invalid.file }
+        return transfer
     }
 }

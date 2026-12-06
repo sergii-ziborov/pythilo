@@ -4744,5 +4744,129 @@
    "API rate limiters count requests inside a sliding time window, dropping old timestamps on one side as new ones arrive on the other."
   ],
   "watch": "Trace the starter first and note its character reads, then trace your version: `left` and `right` should only ever move right. Watch `left` jump past the earlier copy when a repeat enters, then compare both with How it scales."
+ },
+ "sqlitequeryplan": {
+  "idea": "SQLite chooses an execution strategy before it reads a row. Without a suitable index, a lookup by session may scan the events table and apply the condition to each row. An index on session lets SQLite search for the matching range directly. EXPLAIN QUERY PLAN shows the strategy as a short report. The report distinguishes these paths without measuring elapsed time or promising exactly how much work the query will take.",
+  "steps": [
+   "Create the events table and insert rows for two sessions.",
+   "Explain the parameterized lookup before adding an index.",
+   "Create an index on the session column and explain the same lookup.",
+   "Confirm the search uses the index and check the results with a different session."
+  ],
+  "cost": [
+   {
+    "label": "Table scan",
+    "value": "Visits candidate rows across the table"
+   },
+   {
+    "label": "Indexed search",
+    "value": "Lookup followed by the matching range"
+   }
+  ],
+  "costNote": "Plan details describe the access path. Measure an actual query when you need elapsed time.",
+  "uses": [
+   "Diagnosing slow lookups in a SQLite-backed app.",
+   "Checking index changes during a migration.",
+   "Spotting work that scales with the whole table."
+  ],
+  "pitfalls": [
+   "Comparing SQL statements with different predicates.",
+   "Treating a plan as a timing measurement.",
+   "Depending on exact detail text across SQLite versions."
+  ],
+  "watch": "Compare the detail strings before and after adding the session index."
+ },
+ "sqliteindexcost": {
+  "idea": "A composite index orders rows by its first key and then by its second key. An index on session and timestamp can find the events for one session in timestamp order. If the query asks only for timestamps, the index can also supply the requested values directly. The saved reads and sorting can be useful, while each insert or update now maintains an extra ordered structure.",
+  "steps": [
+   "Explain an ordered timestamp query without the composite index.",
+   "Create the session and timestamp index in that order.",
+   "Explain the same query and look for covering-index access.",
+   "Inspect the index catalog to see the structure SQLite maintains on writes."
+  ],
+  "cost": [
+   {
+    "label": "Reads",
+    "value": "Index lookup and range scan"
+   },
+   {
+    "label": "Writes",
+    "value": "Maintain the index on affected rows"
+   }
+  ],
+  "costNote": "The benefit depends on query selectivity, projected columns and how frequently the table changes.",
+  "uses": [
+   "Ordered timelines for individual accounts or sessions.",
+   "List endpoints with a filter and an ordering key.",
+   "Comparing index tradeoffs before a schema migration."
+  ],
+  "pitfalls": [
+   "Putting the sort key first when the query filters by the other key.",
+   "Assuming the index covers columns outside it.",
+   "Adding indexes without considering write and storage costs."
+  ],
+  "watch": "Watch the same ordered query switch from table access to a covering index."
+ },
+ "sqlitetransaction": {
+  "idea": "A SQLite database can have many readers, but only one writer can hold the write reservation at a time. BEGIN IMMEDIATE asks for that reservation before you change any rows. Another writer waits up to its busy timeout and then receives an error if the lock persists. A short transaction with a deliberate release point makes it easier to reason about retries and the state each connection can observe.",
+  "steps": [
+   "Open two connections to the same temporary database.",
+   "Begin an immediate transaction on the first connection.",
+   "Try the same begin from the second connection and observe its state.",
+   "Release the first reservation and retry the second connection."
+  ],
+  "cost": [
+   {
+    "label": "Write reservation",
+    "value": "One writer per database"
+   },
+   {
+    "label": "Wait",
+    "value": "Bounded by the configured busy timeout"
+   }
+  ],
+  "costNote": "A failed begin has not made data changes. Release locks promptly before retrying other work.",
+  "uses": [
+   "Importing a batch while a local server also writes.",
+   "Testing concurrency using two real connections.",
+   "Choosing a busy timeout for short write transactions."
+  ],
+  "pitfalls": [
+   "Using two separate in-memory databases to test contention.",
+   "Sleeping inside a write transaction.",
+   "Retrying a batch without knowing whether its earlier transaction committed."
+  ],
+  "watch": "The second connection can begin after the first releases its reservation."
+ },
+ "sqlitefkrollback": {
+  "idea": "An order insert and its line insert form one logical change. When the product key does not exist, SQLite rejects the line, but the order insert has already succeeded inside the transaction. A savepoint identifies the start of this operation so the failure rolls back both of its writes. Work done earlier by the caller can remain in its outer transaction, ready to commit or roll back later.",
+  "steps": [
+   "Enable foreign key checks and create orders, products and order lines.",
+   "Insert a known product and add an order that references it.",
+   "Try inserting another order with a missing product.",
+   "Inspect both tables after rolling back and releasing the savepoint."
+  ],
+  "cost": [
+   {
+    "label": "Reference check",
+    "value": "Lookup for the referenced key"
+   },
+   {
+    "label": "Rollback",
+    "value": "Unwind writes since the savepoint"
+   }
+  ],
+  "costNote": "Foreign key enforcement is set on each SQLite connection. Savepoints operate within that connection's transaction.",
+  "uses": [
+   "Keeping order and inventory records consistent.",
+   "Importing rows with dependencies on lookup tables.",
+   "Testing transaction boundaries around related updates."
+  ],
+  "pitfalls": [
+   "Assuming foreign keys are checked on a newly opened connection.",
+   "Releasing the savepoint before undoing the failed operation.",
+   "Rolling back the caller's entire outer transaction unnecessarily."
+  ],
+  "watch": "The valid order stays. The order for the missing product leaves no row."
  }
 }

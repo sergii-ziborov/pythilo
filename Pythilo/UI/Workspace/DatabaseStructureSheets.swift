@@ -605,13 +605,16 @@ struct EditColumnSheet: View {
     private func save() {
         working = true
         let table = table, name = column.name, original = original, draft = draft
+        let preview = outcome
         Task {
             do {
-                let result = try await database.perform { try $0.changeColumn(table: table, column: name, from: original, to: draft, keep: true) }
+                let result = try await database.perform { try $0.changeColumn(table: table, column: name, from: original, to: draft, keep: true, preview: preview) }
                 onDone(result, draft.name.trimmingCharacters(in: .whitespaces))
                 dismiss()
             } catch {
-                failure = error.localizedDescription
+                let message = error.localizedDescription
+                await check()
+                if outcome == nil { failure = failure ?? message }
             }
             working = false
         }

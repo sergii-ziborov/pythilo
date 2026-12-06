@@ -266,6 +266,7 @@ def register(lab_id, variants):
 
 
 MODULES = {
+    **dict.fromkeys(("sqlitequeryplan", "sqliteindexcost", "sqlitetransaction", "sqlitefkrollback"), "labs_sqlite"),
     **dict.fromkeys(('torchfocal', 'torchsam', 'torchpcgrad', 'torchgroupdro', 'torchhetero', 'torchqat', 'torchdpo', 'torchgrpo', 'torchsupcon', 'torchmoe', 'torchspeculative', 'torchgrammar', 'torchrobustproject', 'torchuncertaintyproject', 'torchpreferenceproject', 'torchmoeproject'), "labs_research"),
     **dict.fromkeys(('torchclip', 'torchgroups', 'torchdistill', 'torchcontrast', 'torchema', 'torchtokens', 'torchmlp', 'torchresume', 'torchlora', 'torchsdpa', 'torchrope', 'torchkv', 'torchpacked', 'torchgqa', 'torchrms', 'torchblock', 'torchtinylm', 'torchseqcls'), "labs_torch"),
     **dict.fromkeys(('torchbertfull', 'torchbertlora', 'torchbertdomain', 'torchbertcompare', 'torchbertresume', 'torchbertmerge'), "labs_finetune"),
