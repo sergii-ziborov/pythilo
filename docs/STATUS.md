@@ -1350,10 +1350,14 @@ blank draft after reload, previewed and merged a transfer, and exported the same
 data with validated hashes. Swift and TypeScript decoded each other's transfer
 files. The inventory API and route finder template tests passed separately.
 
-All 44 focused iOS regressions passed on build 42. On the Mac, the new classifier
-trained with PyTorch, produced a Core ML model, and native Core ML matched the
-held-out reference on all 24 examples. The separate QA app installed to a paired
-iPhone 13 mini but the OS refused to launch it while the device was locked.
+Build 42 passed 192 native tests and 63 UI tests across simulator runs, including
+44 focused regressions. A low-storage interruption required splitting the run.
+The relay tests passed with the local server running. PyTorch reference parity
+passed in a fresh process. The Labs catalog tests passed with the new total of
+140. On the Mac, the new classifier trained with PyTorch, produced a Core ML
+model, and native Core ML matched the held-out reference on all 24 examples.
+The separate QA app installed to a paired iPhone 13 mini. The OS refused to
+launch it while locked, so physical-device smoke testing remains incomplete.
 
 Apple finished processing Pythilo 1.4 (42) at 22:46 UTC on 6 December 2026.
 TestFlight reports `IN_BETA_TESTING` for Pythilo Internal. Build 42 supersedes
