@@ -8,7 +8,7 @@ final class LabsNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-tab", "labs"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["136 interactive labs"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["140 interactive labs"].waitForExistence(timeout: 30))
         app.buttons["ML · 65"].tap()
         let topic = app.buttons["labs-topic-pytorch-training"]
         for _ in 0..<5 { if topic.isHittable { break }; app.swipeUp() }
@@ -169,13 +169,13 @@ final class LabsNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-tab", "labs"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["136 interactive labs"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["140 interactive labs"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["ML · 65"].exists)
         tapVisiblePadding(app.buttons["AI · 48"], in: app)
         XCTAssertTrue(app.staticTexts["ARTIFICIAL INTELLIGENCE · 48"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["lab-descent"].exists)
         let catalog = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        catalog.name = "136-labs-ai-catalog"
+        catalog.name = "labs-ai-catalog"
         catalog.lifetime = .keepAlways
         add(catalog)
         app.buttons["labs-topic-transformer-internals"].tap()

@@ -1349,3 +1349,19 @@ the local site smoke test and a browser run at phone width. The browser restored
 blank draft after reload, previewed and merged a transfer, and exported the same
 data with validated hashes. Swift and TypeScript decoded each other's transfer
 files. The inventory API and route finder template tests passed separately.
+
+All 44 focused iOS regressions passed on build 42. On the Mac, the new classifier
+trained with PyTorch, produced a Core ML model, and native Core ML matched the
+held-out reference on all 24 examples. The separate QA app installed to a paired
+iPhone 13 mini but the OS refused to launch it while the device was locked.
+
+Apple finished processing Pythilo 1.4 (42) at 22:46 UTC on 6 December 2026.
+TestFlight reports `IN_BETA_TESTING` for Pythilo Internal. Build 42 supersedes
+41 with complete illustrated guides for the four SQLite Labs.
+
+App Store Connect confirmed that 1.4 (42) and the updated Learn Python product
+page were `WAITING_FOR_REVIEW` at 05:29 UTC on 7 December 2026, under submission
+`317f854d-a9ac-4a56-bff0-0ac2ac248471`. The app is set to manual release after
+approval. Both listings use new iPhone screenshots showing 530 lessons, 42
+courses and 140 Labs. Apple returned `COMPLETE` and the expected order for both
+iPhone screenshot sets.

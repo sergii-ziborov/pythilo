@@ -631,3 +631,24 @@ file (`build/release-tools/tree.py`). Base source revision
 suite passes, `seo-audit.mjs` reads all 801 sitemap pages with no problems, and every pack
 pinned by 1.2 and by 1.3 (40) downloads with its checksum. The server had enough disk; nothing
 was cleaned.
+
+## SQLite workshop and Learn transfer (7 December 2026)
+
+The site deploy corresponding to Pythilo 1.4 was confirmed at 22:30:45 UTC on
+6 December. Commit `b54ffa5` includes Learn transfer and draft preservation,
+the new NumPy, SQLite and computer vision lessons, and four SQLite Labs.
+
+The managed source build stopped during retention preparation. The release used
+the repository's standalone profile to build a Linux amd64 image locally. Its
+container smoke and the new Lab guide both passed before staging the verified
+image on the configured Hetzner target. Verified image
+`sha256:0f5150ac862ac702cb12844c5ba9ba253a61ceaf3acc5d02f94728021266fedd`, registry
+manifest `sha256:b9902f22b3ce6b1797a45597b322371c9c844eb786a4c62c0b08c92d7f1c38b1`.
+Hostwatch confirmed both `pythilo-1-4-42-prebuilt-20261207-publish` and
+`pythilo-1-4-42-prebuilt-20261207-deploy` succeeded.
+
+Public checks passed for room relay, runtime assets and page rendering. All 69
+distinct first-party packs pinned by 1.3 and 1.4 matched their checksums. The
+browser transfer smoke verified a blank draft, merge preview, repeated import and
+downloaded JSON against the live site. All 839 sitemap pages passed the SEO audit.
+The separately hosted BERT weights also matched the signed catalog's SHA-256.
