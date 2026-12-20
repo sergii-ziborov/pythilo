@@ -43,13 +43,13 @@ enum AppTheme {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
 
-    static var background: Color { adaptive(light: 0xF5F7FA, dark: 0x0B1016) }
+    static var background: Color { HolidayAppearance.saved.paletteColor(adaptive(light: 0xF5F7FA, dark: 0x0B1016), snow: 0xF4F8FC, night: 0x0D1726) }
     static var editor: Color { adaptive(light: 0xF7F9FB, dark: 0x0B1016) }
     static var rail: Color { adaptive(light: 0xEEF2F6, dark: 0x0D141C) }
-    static var panel: Color { adaptive(light: 0xFFFFFF, dark: 0x121922) }
+    static var panel: Color { HolidayAppearance.saved.paletteColor(adaptive(light: 0xFFFFFF, dark: 0x121922), snow: 0xFFFFFF, night: 0x15243A) }
     static var raised: Color { adaptive(light: 0xE8EDF3, dark: 0x1A2330) }
-    static var border: Color { adaptive(light: 0xD5DCE5, dark: 0x232D3A) }
-    static var primary: Color { adaptive(light: 0x141A22, dark: 0xF2F5F8) }
+    static var border: Color { HolidayAppearance.saved.paletteColor(adaptive(light: 0xD5DCE5, dark: 0x232D3A), snow: 0xCDDCE8, night: 0x374B64) }
+    static var primary: Color { HolidayAppearance.saved.paletteColor(adaptive(light: 0x141A22, dark: 0xF2F5F8), snow: 0x17283B, night: 0xF2F6FB) }
     static var secondary: Color { adaptive(light: 0x3D4753, dark: 0xC9D2DC) }
     static var muted: Color { adaptive(light: 0x55606E, dark: 0x9AA6B4) }
     static var blue: Color { adaptive(light: 0x0B62C4, dark: 0x5AA9FF) }

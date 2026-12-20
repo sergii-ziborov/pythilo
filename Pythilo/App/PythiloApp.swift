@@ -2,12 +2,13 @@ import SwiftUI
 
 @main
 struct PythiloApp: App {
+    @AppStorage("holiday.appearance") private var holiday = HolidayAppearance.calendar
     @AppStorage("pythilo.appearance") private var appearanceRaw = AppAppearance.system.rawValue
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
+                .preferredColorScheme(holiday.colorScheme ?? AppAppearance(rawValue: appearanceRaw)?.colorScheme)
                 .tint(AppTheme.blue)
         }
     }

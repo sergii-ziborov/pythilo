@@ -1,3 +1,4 @@
+import { HolidayControls } from "./holiday";
 import Link from "next/link";
 import { APP_STORE_URL, OWNER } from "@/lib/site-info";
 
@@ -23,11 +24,12 @@ export function SiteHeader({ current }: { current?: Section }) {
   const links = NAV.map(item => <Link key={item.id} href={item.href} aria-current={current === item.id ? "page" : undefined}>{item.label}</Link>);
   return <>
     <a href="#main" className="skip-link">Skip to content</a>
-    <header className="site-header">
+    <header className="site-header season-header">
       <nav aria-label="Site">
         <Link href="/" className="brand"><BrandMark />Pythilo</Link>
         <span className="site-nav-links">{links}</span>
         <a href={APP_URL} className="pill-button primary site-cta">Get the app</a>
+        <HolidayControls />
         <details className="site-menu">
           <summary aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></summary>
           <div className="site-menu-panel">
@@ -53,6 +55,7 @@ export function SiteFooter() {
     <div className="site-footer-inner">
       <div className="site-footer-brand">
         <Link href="/" className="brand"><BrandMark size={26} />Pythilo</Link>
+        <HolidayControls />
         <p>Real Python on iPhone and iPad. No account, no analytics, no ads.</p>
         <p>Python in this browser runs on <a href="https://pyodide.org" target="_blank" rel="noreferrer">Pyodide</a> (MPL 2.0). Rooms are end-to-end encrypted and held in memory until they close.</p>
       </div>

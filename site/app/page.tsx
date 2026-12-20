@@ -1,3 +1,4 @@
+import { HolidayArt } from "../components/holiday";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter, SiteHeader, APP_URL } from "@/components/site-header";
@@ -41,7 +42,9 @@ export default function Home() {
     <SiteHeader />
     <HomeJsonLd />
     <main className="page" style={{ gap: 88 }}>
-      <section className="home-hero" aria-labelledby="hero-title">
+      <section className="home-hero season-hero" aria-labelledby="hero-title">
+        <div>
+        <p className="season-kicker">New Year. New Skills.</p>
         <span className="eyebrow"><span className="dot" aria-hidden="true" />On the App Store · iPhone and iPad</span>
         <h1 id="hero-title">Real Python, <span className="accent">on your iPhone and iPad</span></h1>
         <p className="lead">Pythilo is a Python IDE, a course and a set of algorithm labs in one app. CPython 3.14 runs on the device itself: your code, your tests, your Django site and your debugger session never leave the phone, and downloaded courses and Labs work entirely offline.</p>
@@ -49,7 +52,10 @@ export default function Home() {
           <a href={APP_URL} className="big-button primary">Get the app<Arrow /></a>
           <Link href="/guide/" className="big-button">Read the guide</Link>
         </div>
-        <p className="hero-note">{PRICE}, paid once. No subscription, no account, no analytics, no ads.</p>
+        <p className="hero-note season-outside">{PRICE}, paid once. No subscription, no account, no analytics, no ads.</p>
+        <p className="season-during"><a href={APP_URL}>View price on the App Store</a></p>
+        </div>
+        <HolidayArt />
       </section>
 
       <Gallery slides={gallery} label="Screenshots of Pythilo on iPhone" />

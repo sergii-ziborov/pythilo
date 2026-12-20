@@ -22,5 +22,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0B1016", colorScheme: "dark" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" suppressHydrationWarning><head>
+        <link rel="stylesheet" href="/seasonal/season-2027.css" />
+        <script src="/seasonal/season-2027.js" />
+      </head><body>{children}</body></html>;
 }

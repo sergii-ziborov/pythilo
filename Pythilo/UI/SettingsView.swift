@@ -27,6 +27,7 @@ struct SettingsView: View {
                         ForEach(AppAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 }
+                Section { HolidayOptions() }
                 Section("Git") {
                     NavigationLink { GitHubAccountView() } label: {
                         LabeledContent {

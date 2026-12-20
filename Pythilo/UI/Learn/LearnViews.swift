@@ -72,6 +72,7 @@ enum LearnTrack: String, CaseIterable, Identifiable {
 }
 
 struct LearnView: View {
+    @AppStorage("pythilo.appearance") private var baseAppearance = AppAppearance.system
     let onOpenProject: (Project) -> Void
     @State private var library = CourseLibrary.shared
     @State private var path = NavigationPath()
@@ -89,6 +90,7 @@ struct LearnView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    HolidayLearningHeader(baseIsAutomatic: baseAppearance == .system)
                     if library.courses.isEmpty {
                         ContentUnavailableView("Courses are missing from this build", systemImage: "book.closed")
                     }
