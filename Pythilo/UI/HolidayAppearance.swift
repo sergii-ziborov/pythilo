@@ -2,7 +2,20 @@ import SwiftUI
 import UIKit
 
 enum HolidayAppearance: String, CaseIterable {
-    case calendar, off, snow, night
+    case calendar = "auto"
+    case off, snow, night
+
+    /// Earlier versions called the automatic option "As Before" and saved it as "calendar" when it was tapped.
+    /// Whoever tapped it wanted the usual look, so that choice now turns the decorations off.
+    init?(rawValue: String) {
+        switch rawValue {
+        case "auto": self = .calendar
+        case "off", "calendar": self = .off
+        case "snow": self = .snow
+        case "night": self = .night
+        default: return nil
+        }
+    }
 
     var colorScheme: ColorScheme? {
         switch self {
@@ -322,7 +335,7 @@ extension HolidayAppearance {
 
     func title(russian: Bool) -> String {
         switch self {
-        case .calendar: russian ? "Как раньше" : "As Before"
+        case .calendar: russian ? "Автоматически, 22 декабря – 7 января" : "Automatic, Dec 22 – Jan 7"
         case .off: russian ? "Без праздничного оформления" : "No Holiday Decorations"
         case .snow: russian ? "Первый снег" : "First Snow"
         case .night: russian ? "Новогодняя ночь" : "New Year Night"
