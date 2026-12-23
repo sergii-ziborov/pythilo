@@ -15,6 +15,7 @@ struct ProjectsView: View {
     @State private var renameText = ""
     @State private var query = ""
     @AppStorage("pythilo.projectFilter") private var filter = ""
+    @AppStorage("pythilo.appearance") private var baseAppearance = AppAppearance.system
     @AppStorage("pythilo.projectSort") private var sort = ProjectSort.recent.rawValue
     @State private var categorizing: Project?
     @State private var categoryText = ""
@@ -24,6 +25,7 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    HolidayLearningHeader(baseIsAutomatic: baseAppearance == .system)
                     HStack(spacing: 8) {
                         action("New", "plus", primary: true) { showingNew = true }
                             .accessibilityIdentifier("project-new")
@@ -69,6 +71,7 @@ struct ProjectsView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(AppTheme.background)
+            .overlay { HolidaySeasonOverlay(baseIsAutomatic: baseAppearance == .system) }
             .navigationTitle("Projects")
             .searchable(text: $query, prompt: "Search projects")
             .toolbar {

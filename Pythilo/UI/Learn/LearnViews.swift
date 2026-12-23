@@ -151,6 +151,7 @@ struct LearnView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(AppTheme.background)
+            .overlay { HolidaySeasonOverlay(baseIsAutomatic: baseAppearance == .system) }
             .navigationTitle("Learn")
             .removalConfirmation($removing)
             .toolbar { DownloadsLink() }
