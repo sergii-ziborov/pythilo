@@ -32,6 +32,7 @@ struct RootView: View {
     @State private var showingSettings = false
     @State private var incomingRoomLink: String?
     @State private var linkFailure: String?
+    @State private var notificationLinks = ScriptNotificationLinks.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -52,26 +53,12 @@ struct RootView: View {
         } message: {
             Text(linkFailure ?? "")
         }
-        .onOpenURL { url in
-            // A link with the files in it opens them as a new project.
-            do {
-                if let snapshot = try ShareSnapshot.from(url: url) {
-                    workspace?.saveAll()
-                    workspace = nil
-                    let project = try snapshot.createProject(in: store)
-                    section = .projects
-                    open(project)
-                    return
-                }
-            } catch {
-                linkFailure = error.localizedDescription
-                return
+        .onOpenURL(perform: handleURL)
+        .onChange(of: notificationLinks.pending, initial: true) { _, url in
+            if let url {
+                notificationLinks.pending = nil
+                handleURL(url)
             }
-            guard url.scheme?.lowercased() == "pythilo" else { return }
-            incomingRoomLink = url.absoluteString
-            workspace?.saveAll()
-            workspace = nil
-            section = .playground
         }
         .onChange(of: scenePhase) { _, phase in
             PlaygroundRooms.shared.setForeground(phase == .active)
@@ -82,6 +69,54 @@ struct RootView: View {
             openFromLaunchArguments()
             #endif
         }
+    }
+
+    private func handleURL(_ url: URL) {
+        do {
+            if let link = try ScriptLink.parse(url) {
+                guard !RunSession.shared.isAnythingRunning else {
+                    throw ScriptBridgeError("Python is busy. Try this link when your current run finishes.")
+                }
+                let project = try link.resolve(in: store.root)
+                workspace?.saveAll()
+                if let workspace, workspace.tabs.contains(where: workspace.isUnsaved) {
+                    throw ScriptBridgeError("Save your current edits before following this link.")
+                }
+                showingSettings = false
+                section = .projects
+                let model: WorkspaceModel
+                if let workspace, workspace.project.id == project.id { model = workspace }
+                else { model = WorkspaceModel(project: project) }
+                model.open(link.script)
+                model.drawerOpen = false
+                model.scriptReview = link.run ? link : nil
+                workspace = model
+                return
+            }
+        } catch {
+            if let workspace { workspace.scriptError = error.localizedDescription }
+            else { linkFailure = error.localizedDescription }
+            return
+        }
+        // A link with the files in it opens them as a new project.
+        do {
+            if let snapshot = try ShareSnapshot.from(url: url) {
+                workspace?.saveAll()
+                workspace = nil
+                let project = try snapshot.createProject(in: store)
+                section = .projects
+                open(project)
+                return
+            }
+        } catch {
+            linkFailure = error.localizedDescription
+            return
+        }
+        guard url.scheme?.lowercased() == "pythilo" else { return }
+        incomingRoomLink = url.absoluteString
+        workspace?.saveAll()
+        workspace = nil
+        section = .playground
     }
 
     @ViewBuilder

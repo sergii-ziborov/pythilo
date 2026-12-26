@@ -18,7 +18,13 @@ final class CoreMLBridge: @unchecked Sendable {
         let data = request.map { Data(bytes: $0, count: length) } ?? Data()
         let (status, bytes): (Int32, Data)
         do {
-            (status, bytes) = (0, try CoreMLBridge.shared.handle(data))
+            if data.starts(with: "ios\n".utf8) {
+                (status, bytes) = (0, try ScriptBridge.call(Data(data.dropFirst(4))))
+            } else {
+                (status, bytes) = (0, try CoreMLBridge.shared.handle(data))
+            }
+        } catch is CancellationError {
+            (status, bytes) = (2, Data())
         } catch {
             (status, bytes) = (1, Data(error.localizedDescription.utf8) + Data([0]))
         }

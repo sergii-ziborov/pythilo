@@ -398,12 +398,13 @@ final class MCPHost {
             guard let activeRun, activeRun == RunSession.shared.activeRunID else { return ["phase": "idle", "output": ""] }
             return ["phase": String(describing: RunSession.shared.phase), "output": MCPTools.outputText()]
         case "package_install":
-            guard let package = arguments["package"] as? String, !package.isEmpty, !package.contains(" ") else {
+            guard let package = arguments["package"] as? String, !package.isEmpty, !package.hasPrefix("-"),
+                  package.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
                 throw MCPFailure("package is required, as one requirement.")
             }
             try await require(.packages, "Install \(package)", detail: "pip install \(package)")
             log("Installed \(package)")
-            return try await execute(["kind": "shell", "line": "pip install \(package)", "root": root.path, "cwd": root.path], label: "pip", timeout: 300)
+            return try await execute(["kind": "pip", "args": ["install", "--", package], "root": root.path, "cwd": root.path], label: "pip", timeout: 300)
         case "git_status":
             try await require(.read, "Read Git status", detail: "")
             let repository = ProjectRepository(worktree: root)

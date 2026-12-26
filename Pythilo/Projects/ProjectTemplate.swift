@@ -19,7 +19,7 @@ struct ProjectTemplate: Identifiable, Sendable {
 
     private static let ignore = ".pythilo/\n__pycache__/\n*.sqlite3\n"
 
-    static let all: [ProjectTemplate] = [blank, csvCleaner, djangoNotes, flaskAPI, fastAPI, reactFastAPI, asgiAPI, notebook, pyTorch, coreML] + learningProjects + finetuning
+    static let all: [ProjectTemplate] = [blank, csvCleaner, automation, djangoNotes, flaskAPI, fastAPI, reactFastAPI, asgiAPI, notebook, pyTorch, coreML] + learningProjects + finetuning
 
     static let blank = ProjectTemplate(
         id: "blank",
@@ -28,6 +28,50 @@ struct ProjectTemplate: Identifiable, Sendable {
         systemImage: "doc",
         files: [
             "main.py": "print(\"Hello from Python on this device\")\n",
+            ".gitignore": ignore,
+        ]
+    )
+
+    static let automation = ProjectTemplate(
+        id: "automation",
+        title: "iOS automation",
+        summary: "Clean text from Shortcuts, a link or a dialog",
+        systemImage: "square.stack.3d.up",
+        files: [
+            "main.py": """
+            import sys
+            import shortcuts
+            import dialogs
+
+            # In Shortcuts, add Run Pythilo Script and pass text in Arguments.
+            text = " ".join(sys.argv[1:])
+            if not text and not shortcuts.is_running_shortcut():
+                text = dialogs.text_dialog("Text to clean", "Hello    from   Pythilo")
+
+            if text:
+                cleaned = " ".join(text.split())
+                print(cleaned)
+                if not shortcuts.is_running_shortcut():
+                    action = dialogs.alert("Clean text", cleaned, "Copy", "Share")
+                    if action == 1:
+                        import clipboard
+                        clipboard.set(cleaned)
+                    else:
+                        dialogs.share_text(cleaned)
+
+            """,
+            "README.md": """
+            # Clean text
+
+            Run main.py to try a dialog, the clipboard and the share sheet.
+            In the project menu, choose iOS automation to copy a link with arguments.
+
+            In Apple Shortcuts, add Run Pythilo Script. Select this project and
+            main.py. Set Arguments to Shortcut Input, then add Show Result.
+            Enable Show in Share Sheet in the shortcut details to accept text
+            selected in other apps. The script returns its printed text.
+
+            """,
             ".gitignore": ignore,
         ]
     )

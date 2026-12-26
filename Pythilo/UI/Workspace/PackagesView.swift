@@ -8,6 +8,7 @@ struct PackagesView: View {
     @State private var bundled: [(String, String, Bool)] = []
     @State private var runningID: String?
     @State private var failure: String?
+    @State private var runningCommand = ""
 
     private var session: RunSession { model.session }
     private var busy: Bool { session.isBusy }
@@ -38,15 +39,28 @@ struct PackagesView: View {
                             .background(AppTheme.blue, in: RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.app)
-                        .disabled(name.isEmpty || busy)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
                         .accessibilityIdentifier("package-install")
+                    }
+
+                    Text("Install pure-Python wheels from PyPI. Use Downloads for signed packages such as NumPy, PyTorch and Pydantic.")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.secondary)
+                    if FileManager.default.fileExists(atPath: model.fileURL("requirements.txt").path) {
+                        Button("Install requirements.txt", systemImage: "doc.badge.arrow.up") {
+                            run(["install", "-r", "requirements.txt"])
+                        }
+                        .disabled(busy)
+                        .accessibilityIdentifier("package-requirements")
                     }
 
                     if let failure {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(failure) could not be installed").font(.system(size: 14, weight: .bold))
-                            Text("It may need compiled code, and iOS only runs code signed into the app. The Terminal has pip's full message. Nothing was changed.")
-                                .font(.system(size: 14))
+                            Text(failure).font(.system(size: 14, weight: .bold))
+                            Button("View pip output in Terminal") {
+                                model.panel = .terminal
+                                dismiss()
+                            }
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,7 +84,7 @@ struct PackagesView: View {
                                     Spacer()
                                     Text(package.1).font(.system(size: 13, design: .monospaced)).foregroundStyle(AppTheme.muted)
                                     Button {
-                                        run("pip uninstall \(package.0)")
+                                        run(["uninstall", "--", package.0])
                                     } label: {
                                         Image(systemName: "trash").foregroundStyle(AppTheme.coralInk).frame(width: 40, height: 44)
                                     }
@@ -117,11 +131,12 @@ struct PackagesView: View {
                 ToolbarItem(placement: .primaryAction) { DownloadsLink() }
             }
             .onAppear(perform: reload)
+            .onChange(of: ContentStore.shared.packagePaths) { reload() }
             .onChange(of: session.phase) { _, phase in
                 guard phase == .idle, let id = runningID else { return }
-                if session.lastOutcome?.id == id, session.lastOutcome?.code != 0, !name.isEmpty {
-                    failure = name
-                } else {
+                if session.lastOutcome?.id == id, session.lastOutcome?.code != 0 {
+                    failure = "Could not complete \(runningCommand)"
+                } else if runningCommand.hasPrefix("pip install ") {
                     name = ""
                 }
                 runningID = nil
@@ -131,28 +146,34 @@ struct PackagesView: View {
     }
 
     private func install() {
-        failure = nil
-        run("pip install \(name)")
+        run(["install"], requirements: name.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    private func run(_ line: String) {
+    private func run(_ args: [String], requirements: String? = nil) {
         guard !busy else { return }
+        failure = nil
+        let line = (["pip"] + args + [requirements].compactMap { $0 }).joined(separator: " ")
+        runningCommand = line
         session.noteTerminal("$ \(line)\n", kind: .input)
-        runningID = session.submit(
-            ["kind": "shell", "line": line, "root": model.project.url.path, "cwd": model.project.url.path],
-            label: line,
-            channel: .terminal
-        )
+        var job: [String: Any] = [
+            "kind": "pip", "args": args, "root": model.project.url.path, "cwd": model.project.url.path
+        ]
+        job["requirements"] = requirements
+        runningID = session.submit(job, label: line, channel: .terminal)
+        if runningID == nil { failure = "Could not start pip." }
     }
 
     private func reload() {
         let site = model.project.url.appending(path: ".pythilo/site-packages")
         installed = Self.distributions(in: site).map { ($0.0, $0.1) }
         let packages = Bundle.main.bundleURL.appending(path: "app_packages")
-        let visible: Set<String> = ["django", "flask", "numpy", "pytest", "requests", "starlette", "uvicorn", "jedi", "pip", "pyflakes"]
-        bundled = Self.distributions(in: packages)
-            .filter { visible.contains($0.0.lowercased()) }
-            .map { ($0.0, $0.1, $0.0.lowercased() == "numpy") }
+        let folders = ContentStore.shared.packagePaths.map { URL(filePath: $0) } + [packages]
+        let compiled: Set<String> = ["numpy", "torch", "pydantic_core"]
+        var seen = Set(installed.map { $0.0.lowercased() })
+        bundled = folders.flatMap(Self.distributions(in:))
+            .filter { seen.insert($0.0.lowercased()).inserted }
+            .map { ($0.0, $0.1, compiled.contains($0.0.lowercased())) }
+            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
     }
 
     private static func distributions(in folder: URL) -> [(String, String)] {

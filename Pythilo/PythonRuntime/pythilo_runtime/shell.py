@@ -9,11 +9,13 @@ import os
 import re
 import sys
 import time
+from contextvars import ContextVar
 
 from . import bash, runner
 
 
 ShellError = bash.ShellError
+_project_root = ContextVar("shell_project_root", default=None)
 
 
 HELP = """Pythilo terminal. Commands run in this app, on this device.
@@ -59,11 +61,16 @@ There is one interpreter, inside the app: python and python3 are the same.
 def run_line(line, root):
     if root:
         os.environ.setdefault("PYTHILO_PROJECT", root)
+    # A terminal tab can change its environment or working directory. Its
+    # package destination still belongs to the project that launched this job.
+    token = _project_root.set(os.path.abspath(root or os.getcwd()))
     try:
         code = bash.run(line, _COMMANDS)
     except bash.ShellError as error:
         print(f"pythilo: {error}", file=sys.stderr)
         return {"status": "failed", "code": 2}
+    finally:
+        _project_root.reset(token)
     return {"status": "finished" if code == 0 else "failed", "code": code}
 
 
@@ -225,7 +232,7 @@ def _run_module(name, args):
 
 
 def _project_site():
-    project = os.environ.get("PYTHILO_PROJECT") or os.getcwd()
+    project = _project_root.get() or os.environ.get("PYTHILO_PROJECT") or os.getcwd()
     return os.path.join(project, ".pythilo", "site-packages")
 
 

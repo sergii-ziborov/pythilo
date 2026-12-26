@@ -46,6 +46,12 @@
 	<string>© 2026 Serhii Ziborov. All rights reserved.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pythilo opens the local web servers you start from your own Python projects.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>A Python script you run can use your current location while Pythilo is open.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>A Python script you run can read device motion, orientation and acceleration.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>A Python script you approve can read lists and reminders and create reminders for you.</string>
 	<key>PythiloRelayOrigin</key>
 	<string>https://pythilo.com</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

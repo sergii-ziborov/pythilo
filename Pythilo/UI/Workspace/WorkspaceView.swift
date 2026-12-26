@@ -60,6 +60,7 @@ struct WorkspaceView: View {
         .statusBarHidden(hideStatusBar)
         .persistentSystemOverlays(hideStatusBar ? .hidden : .automatic)
         .defersSystemGestures(on: .bottom)
+        .modifier(ScriptAutomationSheets(model: model))
         .sheet(isPresented: $showingGit) { GitView(model: model) }
         .sheet(isPresented: $showingPackages) { PackagesView(model: model) }
         .sheet(isPresented: $showingDownloads) { DownloadsSheet(project: model.project, onClose: { showingDownloads = false }) }

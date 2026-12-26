@@ -1,61 +1,47 @@
-"""pip, run in this process against the project's own package folder."""
+"""The bundled pip, run in this interpreter against one project's packages."""
 
+import csv
+import importlib
+import io
 import json
+import logging
 import os
+import re
 import sys
+import threading
 import time
+import warnings
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+# runner captures this module before adding a project's import paths. Keep
+# the matching pip entry point, even for older projects that installed a
+# different version of pip into their site-packages.
+try:
+    import pip as _runtime_pip
+except ModuleNotFoundError:
+    _runtime_pip = None
+
+# pip's temp directory registry, loggers and build tracker are process-wide.
+_pip_lock = threading.Lock()
+
+
+def _key(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def _bundled_native_packages():
-    """Top-level packages Pythilo ships with compiled code, pinned by this build."""
+    """Packages available from the app and from installed runtime packs."""
     pinned = {}
     for root in sys.path:
-        if not root.endswith("/app_packages") or not os.path.isdir(root):
+        if not isinstance(root, str) or not root.endswith("/app_packages") or not os.path.isdir(root):
             continue
         for name in os.listdir(root):
             if not name.endswith(".dist-info"):
                 continue
-            stem = name[: -len(".dist-info")]
-            distribution, _, version = stem.rpartition("-")
-            pinned[distribution.lower().replace("_", "-")] = version
+            distribution, _, version = name.removesuffix(".dist-info").rpartition("-")
+            pinned[_key(distribution)] = version
     return pinned
-
-
-def pip(args, site):
-    if not args or args[0] in ("-h", "--help") or args == ["help"]:
-        print(HELP.format(site=site), end="")
-        return 0
-    command, *rest = args
-    if command == "help":
-        command, rest = rest[0], ["--help"]
-    if command in ("-V", "-v", "--version"):
-        import pip
-
-        print(f"pip {pip.__version__} (Python {sys.version.split()[0]}), installing into {site}")
-        return 0
-    os.makedirs(site, exist_ok=True)
-    if command == "install":
-        return _install(rest, site)
-    if command == "uninstall":
-        return _uninstall(rest, site)
-    if command in ("list", "freeze") and not rest:
-        return _inspect(command, rest, site)
-    if command in ("list", "freeze"):
-        # pip's own list and freeze, for --outdated, --format=json and the rest,
-        # pointed at this project's folder.
-        return _call_pip([command, "--path", site, *rest])
-    if command == "show":
-        return _show(rest)
-    if command in ("check", "index", "inspect", "hash", "debug", "config", "cache"):
-        return _call_pip([command, *rest])
-    if command in ("download", "wheel"):
-        return _call_pip([command, "--only-binary", ":all:", "--progress-bar", "off", *rest])
-    if command == "search":
-        print("pip search no longer works anywhere: PyPI turned it off. Use pip index versions <package>, "
-              "or search pypi.org.", file=sys.stderr)
-        return 2
-    print(f"pip {command} is not a pip command. pip help lists them.", file=sys.stderr)
-    return 2
 
 
 HELP = """usage: pip <command> [options]
@@ -68,191 +54,397 @@ HELP = """usage: pip <command> [options]
   download PACKAGE [-d folder]               fetch wheels without installing
   index versions PACKAGE                     versions available on PyPI
   inspect | hash | config | cache | debug    as in pip
+  lock | wheel                               lock requirements or collect wheels
   pip help COMMAND or pip COMMAND --help     all options of a command
 Packages for this project live in {site}.
-Pure-Python wheels install from PyPI. Compiled packages work only if Pythilo bundles them
-(numpy, torch, pydantic and others: pip list shows them as bundled).
+Pure-Python wheels install from PyPI. Compiled packages work only if Pythilo bundles them.
+For NumPy, PyTorch and Pydantic, install their runtime packs in Downloads.
 """
 
 
-def _call_pip(arguments):
-    from pip._internal.cli.main import main
-    from pip._internal.commands import install
-
-    # pip install guards against importing what it just installed with an audit
-    # hook, and an audit hook can never be removed. Here pip shares the one
-    # interpreter with everything the user runs later, so the hook would flag
-    # (and from pip 26.3 refuse) every later import. Marking it as already
-    # installed keeps pip from adding it.
-    install._IMPORT_AUDIT_HOOK_INSTALLED = True
-    return main(["--no-input", "--disable-pip-version-check", "--no-color", *arguments])
-
-
-def _install(args, site):
-    requested = list(args)
-    for flag in ("--user", "-e", "--editable", "--target", "-t", "--prefix", "--root"):
-        if flag in requested:
-            print(f"pip install {flag} is not available: packages always go to {site}.", file=sys.stderr)
-            return 2
-    # A source package would need a build process, and a compiled wheel could
-    # not be signed into the app afterwards, so only wheels are allowed.
-    pinned = _bundled_native_packages()
-    code = _call_pip(
-        [
-            "install",
-            "--target",
-            site,
-            "--upgrade",
-            "--only-binary",
-            ":all:",
-            "--progress-bar",
-            "off",
-            *requested,
-        ]
-    )
-    if code == 0:
-        _write_manifest(site, pinned)
-    else:
-        print(
-            "Install failed and nothing was changed. If a package needs compiled code or a source build, "
-            "it cannot be installed on iOS unless Pythilo bundles it.",
-            file=sys.stderr,
-        )
-    return code
-
-
-def _uninstall(args, site):
-    import shutil
-
-    from importlib import metadata
-
-    names = []
-    iterator = iter(args)
-    for arg in iterator:
-        if arg in ("-r", "--requirement"):
-            with open(next(iterator, ""), encoding="utf-8") as handle:
-                names.extend(_requirement_name(line) for line in handle if _requirement_name(line))
-        elif not arg.startswith("-"):
-            names.append(_requirement_name(arg))
-    if not names:
-        print("pip uninstall needs a package.", file=sys.stderr)
-        return 2
-    code = 0
-    distributions = {
-        (dist.metadata["Name"] or "").lower().replace("_", "-"): dist
-        for dist in metadata.distributions(path=[site])
-    }
-    for name in names:
-        dist = distributions.get(name.lower().replace("_", "-"))
-        if dist is None:
-            print(f"{name} is not installed in this project.", file=sys.stderr)
-            code = 1
-            continue
-        for file in dist.files or []:
-            path = os.path.join(site, str(file))
-            if os.path.isfile(path):
-                os.remove(path)
-        info = str(dist._path)
-        if os.path.isdir(info):
-            shutil.rmtree(info)
-        for directory, subdirectories, files in os.walk(site, topdown=False):
-            if directory != site and not files and not subdirectories:
-                os.rmdir(directory)
-        print(f"Removed {name}")
-    _write_manifest(site, _bundled_native_packages())
-    return code
-
-
-def _requirement_name(line):
-    import re
-
-    line = line.split("#", 1)[0].strip()
-    if not line or line.startswith("-"):
-        return ""
-    return re.split(r"[\s\[<>=!~;@]", line, maxsplit=1)[0]
-
-
-def _show(args):
-    from importlib import metadata
-
-    files = "-f" in args or "--files" in args
-    names = [arg for arg in args if not arg.startswith("-")]
-    if not names:
-        print("pip show needs a package.", file=sys.stderr)
+def pip(args, site):
+    if not args or args[0] in ("-h", "--help") or args == ["help"]:
+        print(HELP.format(site=site), end="")
+        return 0
+    if _runtime_pip is None:
+        print("The embedded pip package is missing from this build.", file=sys.stderr)
         return 1
-    every = list(metadata.distributions())
-    code = 0
-    for index, name in enumerate(names):
-        try:
-            dist = metadata.distribution(name)
-        except metadata.PackageNotFoundError:
-            print(f"WARNING: Package(s) not found: {name}", file=sys.stderr)
-            code = 1
-            continue
-        if index:
-            print("---")
-        key = (dist.metadata["Name"] or "").lower().replace("_", "-")
-        requires = sorted({_requirement_name(r) for r in dist.requires or [] if "extra ==" not in r})
-        required_by = sorted(
-            other.metadata["Name"] for other in every
-            if any(_requirement_name(r).lower().replace("_", "-") == key and "extra ==" not in r for r in other.requires or [])
+    if args[0] in ("-V", "--version") or args == ["-v"]:
+        print(f"pip {_runtime_pip.__version__} (Python {sys.version.split()[0]}), installing into {site}")
+        return 0
+    if not _pip_lock.acquire(blocking=False):
+        print("Another pip command is running. Wait for it to finish and try again.", file=sys.stderr)
+        return 1
+    previous_logger = logging.getLoggerClass()
+    try:
+        site = Path(site).absolute()
+        if site.parent.is_symlink() or site.is_symlink():
+            raise ValueError("the project's package directory cannot be a symbolic link")
+        site.mkdir(parents=True, exist_ok=True)
+        # On a project's first install the runner has not seen this folder.
+        # Make it visible to the resolver and to later commands on this line.
+        if str(site) not in sys.path:
+            sys.path.insert(0, str(site))
+        with warnings.catch_warnings():
+            return _dispatch(args, site)
+    except (ValueError, OSError) as error:
+        print(f"pip: {error}", file=sys.stderr)
+        return 1
+    finally:
+        logging.setLoggerClass(previous_logger)
+        _pip_lock.release()
+
+
+def _dispatch(args, site):
+    if args in (["list"], ["freeze"]):
+        for dist in sorted(_distributions(site), key=lambda d: _key(d.name)):
+            if args[0] == "freeze":
+                print(f"{dist.name}=={dist.version}")
+            else:
+                print(f"{dist.name:<30} {dist.version}  project")
+        if args[0] == "list":
+            for name, version in sorted(_bundled_native_packages().items()):
+                print(f"{name:<30} {version}  bundled")
+        return 0
+
+    from pip._internal.utils._log import VerboseLogger
+    logging.setLoggerClass(VerboseLogger)
+    from pip._internal.cli.main_parser import create_main_parser
+    from pip._internal.commands import commands_dict, create_command
+
+    # Parse global options without pip's subprocess dispatch for --python.
+    options, remaining = create_main_parser().parse_args(args)
+    if options.python:
+        print("pip uses the Python interpreter inside Pythilo.", file=sys.stderr)
+        return 2
+    if not remaining:
+        print(HELP.format(site=site), end="")
+        return 0
+    name, *rest = remaining
+    if name == "help" and rest:
+        name, rest = rest[0], ["--help"]
+    if name == "search":
+        print("PyPI retired pip search. Use pip index versions <package> or search pypi.org.", file=sys.stderr)
+        return 2
+    if name not in commands_dict:
+        print(f"pip {name} is not a pip command. pip help lists them.", file=sys.stderr)
+        return 2
+    arguments = ["--no-input", "--disable-pip-version-check", "--no-color", *args[:len(args) - len(remaining)]]
+    if name == "install":
+        command = _install_command(site, "--isolated" in args)
+    else:
+        command = create_command(name, isolated="--isolated" in args)
+    if name in ("install", "download", "wheel", "lock"):
+        arguments.extend(["--only-binary", ":all:", "--progress-bar", "off"])
+        _wheels_only(command)
+    custom_scope = any(arg in ("--path", "--user") or arg.startswith("--path=") for arg in rest)
+    if name in ("freeze", "list") and not custom_scope:
+        # The project's site-packages is this interpreter's local environment.
+        rest = [arg for arg in rest if arg not in ("--local", "-l")]
+        arguments.extend(["--path", str(site)])
+    if name == "uninstall":
+        command.run = lambda options, names: _uninstall(command, options, names, site)
+    command.parser.prog = f"pip {name}"
+    return _run_pip(command, [*arguments, *rest])
+
+
+def _run_pip(command, arguments):
+    """Use pip 26's command lifecycle without closing other tabs' log files."""
+    from pip._internal.cli import base_command
+    from pip._internal.utils import logging as pip_log
+
+    logger = logging.getLogger("pip")
+    vendor = logging.getLogger("pip._vendor")
+    saved = logger.handlers, logger.level, logger.propagate, vendor.level
+    setup = base_command.setup_logging
+    exception_hook = sys.excepthook
+    environment = {key: os.environ.get(key) for key in ("PIP_NO_INPUT", "PIP_EXISTS_ACTION")}
+
+    def setup_logging(verbosity, no_color, user_log_file):
+        level = {1: 15, 0: logging.INFO, -1: logging.WARNING, -2: logging.ERROR}.get(
+            verbosity, logging.DEBUG if verbosity > 1 else logging.CRITICAL
         )
-        meta = dist.metadata
-        home = meta.get("Home-page") or next((u.split(",", 1)[1].strip() for u in meta.get_all("Project-URL") or [] if "," in u), "")
-        print(f"Name: {meta['Name']}\nVersion: {dist.version}\nSummary: {meta.get('Summary') or ''}\nHome-page: {home}")
-        author = meta.get("Author") or meta.get("Author-email") or ""
-        license_text = meta.get("License-Expression") or meta.get("License") or ""
-        print(f"Author: {author}\nLicense: {license_text}")
-        print(f"Location: {dist.locate_file('')}\nRequires: {', '.join(requires)}\nRequired-by: {', '.join(required_by)}")
-        if files:
-            print("Files:")
-            for file in dist.files or []:
-                print(f"  {file}")
-    return code
+        # Only pip's own loggers may be redirected. Its default dictConfig
+        # closes every registered handler, including running web servers'.
+        pip_log._stdout_console = pip_log.PipConsole(file=sys.stdout, no_color=True, soft_wrap=True)
+        pip_log._stderr_console = pip_log.PipConsole(file=sys.stderr, no_color=True, soft_wrap=True)
+        out = pip_log.RichPipStreamHandler(pip_log._stdout_console)
+        out.addFilter(pip_log.MaxLevelFilter(logging.WARNING))
+        out.setLevel(level)
+        err = pip_log.RichPipStreamHandler(pip_log._stderr_console)
+        err.setLevel(max(level, logging.WARNING))
+        logger.handlers = [out, err]
+        logger.propagate = False
+        if user_log_file:
+            logger.handlers.append(pip_log.BetterRotatingFileHandler(user_log_file, encoding="utf-8"))
+        for handler in logger.handlers:
+            handler.setFormatter(pip_log.IndentingFormatter("%(message)s"))
+        logger.setLevel(logging.DEBUG if user_log_file else level)
+        vendor.setLevel(logging.WARNING if verbosity < 2 else logging.DEBUG)
+        return level
+
+    try:
+        base_command.setup_logging = setup_logging
+        with command.main_context():
+            return command._main(arguments)
+    finally:
+        base_command.setup_logging = setup
+        sys.excepthook = exception_hook
+        if logger.handlers is not saved[0]:
+            for handler in logger.handlers:
+                handler.close()
+        logger.handlers = saved[0]
+        logger.setLevel(saved[1])
+        logger.propagate = saved[2]
+        vendor.setLevel(saved[3])
+        for key, value in environment.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
-def _inspect(command, args, site):
+def _wheels_only(command):
+    # --only-binary filters index candidates. It doesn't cover direct URLs,
+    # local source trees or editable requirements nested in requirements files.
+    from pip._internal.exceptions import InstallationError
+    from pip._internal.models.wheel import Wheel
+
+    make_preparer = command.make_requirement_preparer
+
+    def prepare(**kwargs):
+        preparer = make_preparer(**kwargs)
+        linked = preparer.prepare_linked_requirement
+
+        def prepare_wheel(req, *args, **kwargs):
+            if req.editable or not req.is_wheel:
+                raise InstallationError("iOS requires a wheel. Source builds and editable installs are unavailable.")
+            if command.name == "install":
+                tags = Wheel(req.link.filename).file_tags
+                if not any(tag.platform == "any" and tag.abi == "none" for tag in tags):
+                    raise InstallationError("Native wheels cannot be installed on iOS. Check Downloads for a signed runtime.")
+            return linked(req, *args, **kwargs)
+
+        preparer.prepare_linked_requirement = prepare_wheel
+        preparer.prepare_editable_requirement = prepare_wheel
+        return preparer
+
+    command.make_requirement_preparer = prepare
+
+
+def _install_command(site, isolated):
+    from pip._internal.commands import install
+    from pip._internal.exceptions import CommandError
+
+    # pip's process-lifetime import audit hook would reject later user imports.
+    # No new distribution becomes importable until after pip has staged it.
+    install._IMPORT_AUDIT_HOOK_INSTALLED = True
+
+    class ProjectInstall(install.InstallCommand):
+        def run(self, options, args):
+            # Validate parsed options, including --target=..., -tDIR, config
+            # values and unambiguous optparse abbreviations.
+            destinations = (options.target_dir, options.prefix_path, options.root_path)
+            if any(path is not None for path in destinations) or options.use_user_site:
+                raise CommandError(f"Packages always install into {site}. Omit --target, --prefix, --root and --user.")
+            if options.editables or options.format_control.no_binary:
+                raise CommandError("iOS requires prebuilt wheels. Omit --editable and --no-binary.")
+            if options.platforms and options.platforms != ["any"]:
+                raise CommandError("Project installations are limited to pure-Python wheels on iOS.")
+            if options.abis or options.implementation or options.python_version:
+                raise CommandError("Use pip download to select a different Python version or ABI.")
+            options.platforms = ["any"]
+            self.ignore_installed = options.ignore_installed
+            with TemporaryDirectory(dir=site.parent, prefix="pip-") as work:
+                staged = Path(work) / "install"
+                options.target_dir = str(staged)
+                # pip reports success as soon as it has populated its own
+                # temporary directory. Publish that line only after commit.
+                output = logging.getLogger("pip._internal.utils.misc")
+                summary = []
+
+                def defer_summary(record):
+                    if record.getMessage().startswith("Successfully installed "):
+                        summary.append(record)
+                        return False
+                    return True
+
+                output.addFilter(defer_summary)
+                try:
+                    status = super().run(options, args)
+                finally:
+                    output.removeFilter(defer_summary)
+                if status:
+                    print("If a package needs native code, check its availability in Downloads.", file=sys.stderr)
+                elif not options.dry_run and staged.is_dir() and any(staged.iterdir()):
+                    names = {_key(dist.name) for dist in _distributions(staged)}
+                    _commit(site, names, staged)
+                    for record in summary:
+                        output.handle(record)
+                return status
+
+        def make_resolver(self, **kwargs):
+            # pip normally forces --ignore-installed for --target. Resolve
+            # against this project's imports (including signed native APIs),
+            # but never let pip uninstall anything from that environment.
+            kwargs["ignore_installed"] = self.ignore_installed
+            resolver = super().make_resolver(**kwargs)
+            order = resolver.get_installation_order
+
+            def stage_only(requirements):
+                pending = order(requirements)
+                for req in pending:
+                    if _key(req.name) == "pip":
+                        raise CommandError("Pythilo includes its own pip. Update the app to update pip.")
+                    req.should_reinstall = False
+                return pending
+
+            resolver.get_installation_order = stage_only
+            return resolver
+
+    return ProjectInstall("install", "Install packages.", isolated=isolated)
+
+
+def _uninstall(command, options, args, site):
+    from pip._internal.exceptions import CommandError
+    from pip._internal.req import parse_requirements
+    from pip._vendor.packaging.requirements import Requirement
+
+    for filename in options.requirements:
+        for parsed in parse_requirements(filename, session=command.get_default_session(options), options=options):
+            args.append(parsed.requirement)
+    if not args:
+        raise CommandError("pip uninstall needs a package.")
+    try:
+        requested = {_key(Requirement(arg).name) for arg in args}
+    except ValueError as error:
+        raise CommandError(str(error)) from error
+    available = {_key(dist.name) for dist in _distributions(site)}
+    missing = requested - available
+    for name in sorted(missing):
+        print(f"{name} is not installed in this project.", file=sys.stderr)
+    removing = requested & available
+    if removing:
+        _commit(site, removing)
+        for name in sorted(removing):
+            print(f"Removed {name}")
+    return int(bool(missing))
+
+
+def _distributions(site):
     from importlib import metadata
 
-    project = sorted(
-        (dist for dist in metadata.distributions(path=[site])),
-        key=lambda dist: (dist.metadata["Name"] or "").lower(),
-    )
-    if command == "freeze":
-        for dist in project:
-            print(f"{dist.metadata['Name']}=={dist.version}")
-        return 0
-    if command == "list":
-        for dist in project:
-            print(f"{dist.metadata['Name']:<30} {dist.version}  project")
-        for name, version in sorted(_bundled_native_packages().items()):
-            print(f"{name:<30} {version}  bundled")
-        return 0
-    code = 0
-    for name in args:
-        try:
-            dist = metadata.distribution(name)
-        except metadata.PackageNotFoundError:
-            print(f"{name} is not installed.", file=sys.stderr)
-            code = 1
+    return [dist for dist in metadata.distributions(path=[str(site)]) if dist.name]
+
+
+def _owned_files(site, names):
+    """Keep files shared with another distribution, even in a namespace package."""
+    from pip._internal.exceptions import CommandError
+
+    resolved = site.resolve()
+    remove, keep = set(), set()
+    for dist in _distributions(site):
+        paths = remove if _key(dist.name) in names else keep
+        record = dist.read_text("RECORD")
+        if not record:
+            if paths is remove:
+                raise CommandError(f"Cannot safely remove {dist.name}. Its installation RECORD is missing.")
             continue
-        print(f"Name: {dist.metadata['Name']}\nVersion: {dist.version}")
-        print(f"Summary: {dist.metadata['Summary']}\nLocation: {dist.locate_file('')}")
-    return code
+        for row in csv.reader(io.StringIO(record)):
+            if not row:
+                continue
+            relative = Path(row[0])
+            # pip installs scripts two levels above purelib, then moves the
+            # bin folder into --target without rewriting those RECORD entries.
+            if relative.parts[:3] == ("..", "..", "bin"):
+                relative = Path(*relative.parts[2:])
+            # A RECORD can include paths to scripts outside the library tree.
+            # Never trust it to remove absolute paths or follow parent links.
+            if relative.is_absolute() or ".." in relative.parts:
+                continue
+            path = site / relative
+            if paths is keep or (path.is_file() and path.resolve() == resolved / relative):
+                paths.add(relative)
+    return remove - keep, keep
 
 
-def _write_manifest(site, pinned):
-    from importlib import metadata
+def _commit(site, names, staged=None):
+    """Merge by file, so a wheel can't replace another package's whole folder.
 
+    Move replaced files aside until the manifest is published. The backup is
+    on the same volume and can be restored after an I/O failure or Stop.
+    """
+    from pip._internal.exceptions import CommandError
+
+    removing, kept = _owned_files(site, names)
+    incoming = set()
+    resolved = site.resolve()
+    if staged:
+        for path in staged.rglob("*"):
+            if path.is_symlink() or path.suffix.lower() in (".so", ".dylib", ".fwork", ".pyd"):
+                raise CommandError("A project wheel may contain only pure Python and data files.")
+            if not path.is_file():
+                continue
+            relative = path.relative_to(staged)
+            target = site / relative
+            if target.resolve() != resolved / relative:
+                raise CommandError(f"Unsafe package path: {relative}")
+            if target.exists() and not target.is_file():
+                raise CommandError(f"Cannot replace an existing directory with a package file: {relative}")
+            if relative in kept and target.is_file():
+                if target.read_bytes() == path.read_bytes():
+                    continue
+                raise CommandError(f"Another distribution already owns {relative}.")
+            incoming.add(relative)
+    with TemporaryDirectory(dir=site.parent, prefix="rollback-") as work:
+        backup = Path(work) / "files"
+        replaced, added = [], []
+        try:
+            for relative in removing | incoming:
+                target = site / relative
+                if target.is_file():
+                    saved = backup / relative
+                    saved.parent.mkdir(parents=True, exist_ok=True)
+                    replaced.append(relative)
+                    target.replace(saved)
+            for relative in incoming:
+                target = site / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                added.append(target)
+                (staged / relative).replace(target)
+            importlib.invalidate_caches()
+            _write_manifest(site, Path(work) / "manifest.json")
+        except BaseException as error:
+            for path in added:
+                path.unlink(missing_ok=True)
+            for relative in replaced:
+                if (backup / relative).is_file():
+                    (backup / relative).replace(site / relative)
+            _prune_empty_parents(site, incoming)
+            importlib.invalidate_caches()
+            if isinstance(error, OSError):
+                raise CommandError(f"Package changes rolled back. {error}") from error
+            raise
+    _prune_empty_parents(site, removing)
+
+
+def _prune_empty_parents(site, files):
+    for parent in sorted({(site / relative).parent for relative in files}, reverse=True):
+        while parent != site:
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+
+
+def _write_manifest(site, temporary):
     manifest = {
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "written": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "packages": {
-            dist.metadata["Name"]: dist.version for dist in metadata.distributions(path=[site])
-        },
-        "bundled": pinned,
+        "packages": {dist.name: dist.version for dist in _distributions(site)},
+        "bundled": _bundled_native_packages(),
     }
-    with open(os.path.join(os.path.dirname(site), "environment.json"), "w", encoding="utf-8") as handle:
-        json.dump(manifest, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(site.parent / "environment.json")

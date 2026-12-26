@@ -336,6 +336,23 @@ def _perform(job):
         from . import debugger
 
         debugger.run(job["path"], job.get("args") or [], job.get("breakpoints") or {})
+    elif kind == "pip":
+        # Package fields are arguments, never shell programs. In particular
+        # version specifiers like >= and < must not redirect output to a file.
+        from . import packages
+
+        args = list(job["args"])
+        if "requirements" in job:
+            import shlex
+
+            try:
+                args.extend(shlex.split(job["requirements"]))
+            except ValueError as error:
+                print(f"pip: {error}", file=sys.stderr)
+                return {"status": "failed", "code": 2}
+        site = os.path.join(job["root"], ".pythilo", "site-packages")
+        code = packages.pip(args, site) or 0
+        return {"status": "finished" if code == 0 else "failed", "code": code}
     elif kind == "shell":
         from . import shell
 

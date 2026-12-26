@@ -64,6 +64,9 @@ final class WorkspaceModel {
     private(set) var runProblems: [WorkspaceProblem] = []
     var panel: WorkspacePanel = .code
     var drawerOpen = false
+    var showingAutomation = false
+    var scriptReview: ScriptLink?
+    var scriptError: String?
     var cursorOffset = 0
     var navigation: EditorNavigationTarget?
     /// Terminal tabs. There is always at least one.
@@ -679,6 +682,10 @@ final class WorkspaceModel {
     // MARK: Running
 
     func runSelected() {
+        runSelected(arguments: [])
+    }
+
+    func runSelected(arguments: [String]) {
         saveAll()
         guard let path = runnablePath else {
             session.note("Open a Python file to run it.\n")
@@ -690,8 +697,8 @@ final class WorkspaceModel {
         panel = .output
         runLabel = path
         session.submit(
-            ["kind": "script", "path": fileURL(path).path, "root": project.url.path, "cwd": project.url.path],
-            label: path
+            ["kind": "script", "path": fileURL(path).path, "root": project.url.path, "cwd": project.url.path, "args": arguments],
+            label: path, localScript: true
         )
     }
 
@@ -708,7 +715,7 @@ final class WorkspaceModel {
         }
         session.submit(
             ["kind": "debug", "path": fileURL(path).path, "root": project.url.path, "cwd": project.url.path, "breakpoints": absolute],
-            label: path
+            label: path, localScript: true
         )
     }
 

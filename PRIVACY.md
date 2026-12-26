@@ -18,3 +18,23 @@ sees that one project, and only does what you allow on the sharing screen. What
 that client then does with the project is governed by its own provider's terms.
 
 Git tokens are kept in the Keychain, on this device only.
+
+## Scripts and iOS
+
+When you configure a Shortcuts action, Shortcuts can show your project names
+and receives the text or files your script returns. Input files are copied
+temporarily and removed at the end of the run. A script link includes the
+project, path and any arguments in plain text.
+
+Local scripts can request the clipboard, speech, motion and notification
+services. System pickers share the documents, photos and contact you select
+with that script. Pythilo asks before giving a script access to your location,
+Reminders or its project's stored passwords. Location and motion updates end
+with the run. A notification may remain visible after the script exits.
+Reminder data follows the settings of your chosen Reminders account.
+
+Script passwords are stored in a separate Keychain namespace for each project
+on this device. They are available only when the device is unlocked. Use
+`keychain.delete_password` to remove an item before deleting a project.
+Pythilo does not upload this information. Scripts that you run can write
+files and contact external services, so review them before allowing access.

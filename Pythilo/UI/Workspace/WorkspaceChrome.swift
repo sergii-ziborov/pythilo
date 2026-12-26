@@ -223,6 +223,11 @@ struct WorkspaceProjectMenu: View {
             Button("Downloads", systemImage: "arrow.down.circle", action: onDownloads)
                 .accessibilityIdentifier("project-downloads-menu")
             Button("Packages", systemImage: "shippingbox", action: onPackages)
+            if model.selectedPath?.hasSuffix(".py") == true {
+                Button("iOS automation", systemImage: "square.stack.3d.up") {
+                    model.showingAutomation = true
+                }.accessibilityIdentifier("script-automation")
+            }
             if model.previewURL != nil {
                 Button("Web preview", systemImage: "globe") { model.previewOpen = true }
             }

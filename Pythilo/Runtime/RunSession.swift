@@ -82,6 +82,7 @@ final class RunSession {
     private(set) var debugEvaluations: [DebugEvaluation] = []
     private(set) var runLabel: String?
     private(set) var activeRunID: String?
+    private(set) var scriptBridge: ScriptBridge?
     /// Where the running program listens, once it does. Ends with the run.
     private(set) var listening: ListeningServer?
 
@@ -136,6 +137,7 @@ final class RunSession {
 
     /// The main thread, then any free lane: where a terminal command can start now.
     var freeTerminalLane: Int? {
+        if scriptBridge?.shortcut != nil { return nil }
         if phase == .idle || phase == .starting { return 0 }
         return lanes.first { !$0.isBusy }?.index
     }
@@ -151,9 +153,13 @@ final class RunSession {
     /// signals and Stop behave as on a desktop, otherwise beside it on a free lane.
     /// Returns the lane and the run's id, or nil when every lane is busy.
     func submitTerminal(_ job: [String: Any], label: String, sink: any TerminalOutputSink) -> (lane: Int, id: String)? {
+        guard scriptBridge?.shortcut == nil else {
+            sink.appendOutput(.system, "A Shortcut is running. Try again when it finishes.\n")
+            return nil
+        }
         if phase == .idle || phase == .starting {
             terminalSink = sink
-            guard let id = submit(job, label: label, channel: .terminal) else { terminalSink = nil; return nil }
+            guard let id = submit(job, label: label, channel: .terminal, localScript: true) else { terminalSink = nil; return nil }
             return (0, id)
         }
         guard let lane = lanes.first(where: { !$0.isBusy }) else { return nil }
@@ -187,9 +193,21 @@ final class RunSession {
         lane == 0 ? listening : self.lane(lane)?.listening
     }
 
+    /// pip can prepare a project before optional runtime packs are downloaded.
+    /// Compound shell jobs still go through the ordinary project check.
+    nonisolated static func isPackageCommand(_ job: [String: Any]) -> Bool {
+        if job["kind"] as? String == "pip" { return true }
+        guard job["kind"] as? String == "shell", let line = job["line"] as? String,
+              line.rangeOfCharacter(from: CharacterSet(charactersIn: ";&|\n")) == nil else { return false }
+        let words = line.split(whereSeparator: \.isWhitespace).prefix(3)
+        guard let first = words.first else { return false }
+        if first == "pip" || first == "pip3" { return true }
+        return (first == "python" || first == "python3") && words.dropFirst().elementsEqual(["-m", "pip"])
+    }
+
     /// The offline packages a job needs and does not have. Says so in the sink.
     private func missingPackagesNote(for job: [String: Any], sink: (any TerminalOutputSink)?) -> String? {
-        guard let root = job["root"] as? String else { return nil }
+        guard !Self.isPackageCommand(job), let root = job["root"] as? String else { return nil }
         let project = Project(url: URL(filePath: root))
         let projectsRoot = ProjectStore.shared.root.standardizedFileURL.path + "/"
         let requirements = project.url.standardizedFileURL.path.hasPrefix(projectsRoot)
@@ -208,7 +226,13 @@ final class RunSession {
     }
 
     private func flushOutput() {
-        for (lane, stream, text) in pendingLock.drain() {
+        let batch = pendingLock.drain()
+        if batch.skippedStdout { scriptBridge?.shortcut?.markOverflow() }
+        for (lane, stream, text) in batch.items {
+            if lane == 0, let shortcut = scriptBridge?.shortcut {
+                if stream == .stdout { shortcut.append(text) }
+                continue
+            }
             let kind: OutputChunk.Kind = stream == .stdout ? .stdout : .stderr
             if lane == 0 {
                 append(kind, Self.withoutTerminalColors(text))
@@ -239,6 +263,7 @@ final class RunSession {
         case .stream:
             break
         case .inputWait:
+            if scriptBridge?.shortcut != nil { engine.sendEndOfInput(); return }
             if phase == .running { phase = .waitingForInput }
         case .inputDone:
             if phase == .waitingForInput { phase = .running }
@@ -251,13 +276,20 @@ final class RunSession {
         case let .debugEvaluation(evaluation):
             debugEvaluations.append(evaluation)
         case let .runEnded(outcome):
+            let shortcut = scriptBridge?.shortcut
+            scriptBridge?.finish(cancelled: outcome.status == "cancelled")
+            scriptBridge = nil
             escalation?.cancel()
             escalation = nil
             debugPause = nil
             activeRunID = nil
             listening = nil
-            lastOutcome = outcome
             phase = .idle
+            if let shortcut {
+                shortcut.finish(outcome)
+                return
+            }
+            lastOutcome = outcome
             onRunEnded?(outcome)
         case let .problems(token, path, problems):
             onProblems?(token, path, problems)
@@ -266,6 +298,7 @@ final class RunSession {
         case let .cell(cell):
             onCell?(cell)
         case let .custom(kind, data):
+            if scriptBridge?.shortcut != nil { return }
             if kind == "server_listening" {
                 listening = try? JSONDecoder().decode(ListeningServer.self, from: data)
                 return
@@ -347,12 +380,14 @@ final class RunSession {
     }
 
     @discardableResult
-    func submit(_ job: [String: Any], label: String, channel: OutputChannel = .output) -> String? {
+    func submit(_ job: [String: Any], label: String, channel: OutputChannel = .output,
+                localScript: Bool = false, shortcut: ShortcutRun? = nil) -> String? {
         // A job sent while Python starts waits in the host's queue.
         guard phase == .idle || phase == .starting else { return nil }
-        if channel == .output { terminalSink = nil }
+        if channel == .output, shortcut == nil { terminalSink = nil }
         if channel == .terminal, terminalSink == nil { terminalSink = defaultTerminalSink }
-        if let root = job["root"] as? String {
+        // The package manager must work before optional runtime packs are ready.
+        if !Self.isPackageCommand(job), let root = job["root"] as? String {
             let project = Project(url: URL(filePath: root))
             let projectsRoot = ProjectStore.shared.root.standardizedFileURL.path + "/"
             let requirements = project.url.standardizedFileURL.path.hasPrefix(projectsRoot)
@@ -365,8 +400,12 @@ final class RunSession {
                 return nil
             }
         }
-        activeChannel = channel
-        runStartedAt = Date()
+        if shortcut == nil {
+            activeChannel = channel
+            runStartedAt = Date()
+            runLabel = label
+            debugEvaluations = []
+        }
         let id = UUID().uuidString
         var job = job
         job["id"] = id
@@ -375,10 +414,11 @@ final class RunSession {
         environment.merge(job["env"] as? [String: String] ?? [:]) { _, explicit in explicit }
         job["env"] = environment
         phase = .running
-        runLabel = label
-        debugEvaluations = []
         activeRunID = id
-        engine.submit(job)
+        if localScript, let root = job["root"] as? String {
+            scriptBridge = ScriptBridge(root: root, shortcut: shortcut)
+        }
+        engine.submit(job, localScript: scriptBridge != nil)
         return id
     }
 
@@ -388,6 +428,7 @@ final class RunSession {
         guard isBusy, phase != .cancelling, phase != .unresponsive else { return }
         let wasPaused = phase == .paused
         phase = .cancelling
+        scriptBridge?.finish(cancelled: true)
         if wasPaused { engine.sendDebugCommand("quit") }
         engine.interrupt()
         escalation = Task { [weak self, engine] in
@@ -435,6 +476,7 @@ final class PendingOutput: @unchecked Sendable {
     private let lock = NSLock()
     private var items: [(Int, RunStream, String)] = []
     private var size = 0
+    private var skippedStdout = false
     private var dropped: [Int: Int] = [:]
     private static let cap = 1_000_000
 
@@ -443,6 +485,7 @@ final class PendingOutput: @unchecked Sendable {
         lock.withLock {
             let wasEmpty = items.isEmpty
             if size + text.utf8.count > Self.cap {
+                if lane == 0 && stream == .stdout { skippedStdout = true }
                 dropped[lane, default: 0] += text.utf8.count
                 return wasEmpty
             }
@@ -456,7 +499,7 @@ final class PendingOutput: @unchecked Sendable {
         }
     }
 
-    func drain() -> [(Int, RunStream, String)] {
+    func drain() -> (items: [(Int, RunStream, String)], skippedStdout: Bool) {
         lock.withLock {
             var result = items
             for (lane, count) in dropped where count > 0 {
@@ -465,7 +508,8 @@ final class PendingOutput: @unchecked Sendable {
             items = []
             size = 0
             dropped = [:]
-            return result
+            defer { skippedStdout = false }
+            return (result, skippedStdout)
         }
     }
 }

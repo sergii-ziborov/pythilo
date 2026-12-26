@@ -235,10 +235,10 @@ final class PythonEngine: @unchecked Sendable {
         }
     }
 
-    func submit(_ job: [String: Any]) {
+    func submit(_ job: [String: Any], localScript: Bool = false) {
         guard let data = try? JSONSerialization.data(withJSONObject: job),
               let text = String(data: data, encoding: .utf8) else { return }
-        pyhost_submit(text)
+        pyhost_submit(text, localScript ? 1 : 0)
     }
 
     func analyze(_ request: [String: Any]) {

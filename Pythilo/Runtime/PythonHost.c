@@ -10,6 +10,7 @@
 
 typedef struct Job {
     char *json;
+    bool local_script;
     struct Job *next;
 } Job;
 
@@ -48,9 +49,16 @@ static pthread_mutex_t ready_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready_cond = PTHREAD_COND_INITIALIZER;
 static bool python_ready = false;
 
-static void queue_push(JobQueue *queue, const char *json) {
+static _Thread_local bool local_script = false;
+
+int pyhost_local_script(void) {
+    return local_script;
+}
+
+static void queue_push(JobQueue *queue, const char *json, bool local) {
     Job *job = malloc(sizeof(Job));
     job->json = strdup(json);
+    job->local_script = local;
     job->next = NULL;
     pthread_mutex_lock(&queue->lock);
     if (queue->tail) {
@@ -63,7 +71,7 @@ static void queue_push(JobQueue *queue, const char *json) {
     pthread_mutex_unlock(&queue->lock);
 }
 
-static char *queue_pop(JobQueue *queue) {
+static char *queue_pop(JobQueue *queue, bool *local) {
     pthread_mutex_lock(&queue->lock);
     while (queue->head == NULL) {
         pthread_cond_wait(&queue->ready, &queue->lock);
@@ -75,6 +83,7 @@ static char *queue_pop(JobQueue *queue) {
     }
     pthread_mutex_unlock(&queue->lock);
     char *json = job->json;
+    if (local) *local = job->local_script;
     free(job);
     return json;
 }
@@ -126,7 +135,10 @@ static PyObject *host_call(PyObject *self, PyObject *args) {
     status = call_handler(request, (size_t)length, &response, &response_length);
     Py_END_ALLOW_THREADS
     PyObject *result;
-    if (status == 0) {
+    if (status == 2) {
+        if (PyErr_CheckSignals() == 0) PyErr_SetNone(PyExc_KeyboardInterrupt);
+        result = NULL;
+    } else if (status == 0) {
         result = PyBytes_FromStringAndSize(response ? response : "", (Py_ssize_t)response_length);
     } else {
         PyErr_SetString(PyExc_RuntimeError, response ? response : "The app could not answer.");
@@ -239,7 +251,7 @@ static bool initialize_python(void) {
 
 static void *analysis_main(void *unused) {
     for (;;) {
-        char *json = queue_pop(&analysis_queue);
+        char *json = queue_pop(&analysis_queue, NULL);
         PyGILState_STATE gil = PyGILState_Ensure();
         PyObject *module = PyImport_ImportModule("pythilo_runtime.analysis");
         PyObject *result = module ? PyObject_CallMethod(module, "dispatch", "s", json) : NULL;
@@ -289,9 +301,10 @@ static void *python_main(void *unused) {
     }
 
     for (;;) {
-        char *json = queue_pop(&main_queue);
+        char *json = queue_pop(&main_queue, &local_script);
         PyEval_RestoreThread(saved);
         PyObject *result = PyObject_CallMethod(runtime, "dispatch", "s", json);
+        local_script = false;
         if (!result) {
             report_python_error("dispatch");
         }
@@ -322,7 +335,7 @@ static void *lane_main(void *argument) {
     }
     PyThreadState *saved = PyEval_SaveThread();
     for (;;) {
-        char *json = queue_pop(&lane_queues[lane]);
+        char *json = queue_pop(&lane_queues[lane], NULL);
         PyEval_RestoreThread(saved);
         PyObject *result = runtime ? PyObject_CallMethod(runtime, "dispatch_lane", "is", lane, json) : NULL;
         if (!result) {
@@ -373,17 +386,17 @@ void pyhost_start(const char *bundle_path, const char *cache_path) {
     pthread_mutex_unlock(&start_lock);
 }
 
-void pyhost_submit(const char *json) {
-    queue_push(&main_queue, json);
+void pyhost_submit(const char *json, int local) {
+    queue_push(&main_queue, json, local != 0);
 }
 
 void pyhost_analyze(const char *json) {
-    queue_push(&analysis_queue, json);
+    queue_push(&analysis_queue, json, false);
 }
 
 void pyhost_submit_lane(int lane, const char *json) {
     if (lane <= 0 || lane >= PYHOST_LANES) {
-        pyhost_submit(json);
+        pyhost_submit(json, false);
         return;
     }
     pthread_mutex_lock(&lane_lock);
@@ -400,7 +413,7 @@ void pyhost_submit_lane(int lane, const char *json) {
         pthread_attr_destroy(&attributes);
     }
     pthread_mutex_unlock(&lane_lock);
-    queue_push(&lane_queues[lane], json);
+    queue_push(&lane_queues[lane], json, false);
 }
 
 void pyhost_interrupt_lane(int lane) {

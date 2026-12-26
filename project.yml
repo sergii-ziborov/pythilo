@@ -14,7 +14,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
-    MARKETING_VERSION: "1.4"
+    MARKETING_VERSION: "1.5"
     CURRENT_PROJECT_VERSION: "1"
     # The Python support package ships one simulator stdlib per architecture
     # and the embed script copies exactly one.
@@ -25,6 +25,8 @@ settings:
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator27.1*]": "$(inherited) PYTHILO_DUO_SDK"
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.2*]": "$(inherited) PYTHILO_DUO_SDK"
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator27.2*]": "$(inherited) PYTHILO_DUO_SDK"
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.3*]": "$(inherited) PYTHILO_DUO_SDK"
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator27.3*]": "$(inherited) PYTHILO_DUO_SDK"
 
 packages:
   ZIPFoundation:
@@ -93,6 +95,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Pythilo opens the local web servers you start from your own Python projects.
+        NSLocationWhenInUseUsageDescription: A Python script you run can use your current location while Pythilo is open.
+        NSRemindersFullAccessUsageDescription: A Python script you approve can read lists and reminders and create reminders for you.
+        NSMotionUsageDescription: A Python script you run can read device motion, orientation and acceleration.
         NSHumanReadableCopyright: "© 2026 Serhii Ziborov. All rights reserved."
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

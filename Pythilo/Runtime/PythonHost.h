@@ -10,7 +10,7 @@ void pyhost_set_event_callback(PyHostEventCallback callback);
 
 /// Answers `_pythilo.call(request)` from Python, on the calling Python thread,
 /// with the GIL released. Returns 0 and a malloc'd response, or non-zero and a
-/// malloc'd message. The host frees whichever it gets.
+/// malloc'd message. Status 2 raises KeyboardInterrupt. The host frees the response.
 typedef int (*PyHostCallHandler)(const char *request, size_t length, char **response, size_t *response_length);
 
 void pyhost_set_call_handler(PyHostCallHandler handler);
@@ -21,7 +21,10 @@ void pyhost_set_call_handler(PyHostCallHandler handler);
 void pyhost_start(const char *bundle_path, const char *cache_path);
 
 /// Queues a job for the Python main thread. Jobs run one at a time.
-void pyhost_submit(const char *json);
+void pyhost_submit(const char *json, int local_script);
+
+/// Set by the submitter, never inferred from JSON or Python events.
+int pyhost_local_script(void);
 
 /// Queues work for the analysis thread, which runs while a job is running.
 void pyhost_analyze(const char *json);

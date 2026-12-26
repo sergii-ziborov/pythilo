@@ -77,6 +77,16 @@ open source (see [License](#license)).
 - **Core ML from Python.** `pythilo.coreml` runs a converted model on the CPU, the GPU
   or the Neural Engine, times each one and checks they agree.
 
+### iOS automation
+
+Start with the **iOS automation** project template. Run a saved Python script
+from Apple Shortcuts, pass text and files through `sys.argv`, and return text
+or files to the next action. A script link opens the editor and asks before
+running. Local scripts can use native dialogs, sharing, the clipboard, speech,
+notifications, photo and contact pickers, location, motion, Reminders and
+project-specific Keychain storage. See the [automation guide](docs/IOS-AUTOMATION.md)
+for examples, permission boundaries and package installation.
+
 ### Downloads
 
 Courses and Lab topics download individually. Project source is saved locally immediately;

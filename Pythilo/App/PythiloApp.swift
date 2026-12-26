@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct PythiloApp: App {
+    init() { ScriptServices.install() }
+
     @AppStorage("holiday.appearance") private var holiday = HolidayAppearance.calendar
     @AppStorage("pythilo.appearance") private var appearanceRaw = AppAppearance.system.rawValue
 
