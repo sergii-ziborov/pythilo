@@ -116,6 +116,7 @@ final class WorkspaceModel {
     /// Goes up whenever a program, the terminal or an import may have changed
     /// files, so an open database reads its tables again.
     private(set) var fileGeneration = 0
+    private(set) var requiredPacks: [String] = []
     /// A folder the person asked to add files to; the project column shows the
     /// Files picker for it. One picker serves the whole column.
     var addFilesTarget: NewItemTarget?
@@ -131,7 +132,7 @@ final class WorkspaceModel {
         let first = TerminalTab(number: 1, directory: project.url)
         terminals = [first]
         activeTerminalID = first.id
-        ProjectDependencies.refresh(project)
+        requiredPacks = ProjectDependencies.refresh(project)
         reloadTree()
         let root = tree
         if let first = Self.firstEntry(in: root) { open(first) }
@@ -144,6 +145,10 @@ final class WorkspaceModel {
         }
         self.session.onRunEnded = { [weak self] outcome in
             self?.runEnded(outcome)
+        }
+        self.session.onRequirementsChecked = { [weak self] checked, packs in
+            guard let self, checked.id == self.project.id else { return }
+            self.requiredPacks = packs
         }
         self.session.onLaneRunEnded = { [weak self] lane, outcome in
             self?.laneEnded(lane, outcome)
@@ -832,6 +837,9 @@ final class WorkspaceModel {
     private func runEnded(_ outcome: RunOutcome) {
         if previewLane == 0 { clearPreview() }
         if session.activeChannel == .terminal {
+            if session.runLabel?.contains("pip") == true {
+                requiredPacks = ProjectDependencies.refresh(project)
+            }
             let tab = terminals.first { $0.jobID == outcome.id } ?? (session.terminalSink as? TerminalTab)
             if let tab { terminalEnded(tab, outcome) }
         }
@@ -860,7 +868,12 @@ final class WorkspaceModel {
 
     private func laneEnded(_ lane: Int, _ outcome: RunOutcome) {
         if previewLane == lane { clearPreview() }
-        if let tab = terminals.first(where: { $0.jobID == outcome.id }) { terminalEnded(tab, outcome) }
+        if let tab = terminals.first(where: { $0.jobID == outcome.id }) {
+            if tab.command?.contains("pip") == true {
+                requiredPacks = ProjectDependencies.refresh(project)
+            }
+            terminalEnded(tab, outcome)
+        }
         reloadTree()
         reloadChangedBuffers()
         refreshGit()

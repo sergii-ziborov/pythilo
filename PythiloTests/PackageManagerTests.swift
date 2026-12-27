@@ -34,10 +34,23 @@ final class PackageManagerTests: XCTestCase {
 
     @discardableResult
     private func shell(_ line: String, succeeds: Bool = true, needsPyPI: Bool = false) async throws -> String {
+        try await runJob(["kind": "shell", "line": line], label: line, succeeds: succeeds, needsPyPI: needsPyPI)
+    }
+
+    @discardableResult
+    private func install(_ requirement: String, localPackage: String, succeeds: Bool = true) async throws -> String {
+        try await runJob([
+            "kind": "pip", "args": ["install", "--no-index", "-f", ".", "--", requirement],
+            "localPackage": localPackage
+        ], label: "Install \(requirement) in project", succeeds: succeeds)
+    }
+
+    private func runJob(_ fields: [String: Any], label: String, succeeds: Bool, needsPyPI: Bool = false) async throws -> String {
         session.clearOutput()
-        let id = try XCTUnwrap(session.submit([
-            "kind": "shell", "root": root.path, "cwd": root.path, "line": line
-        ], label: "pip test"))
+        var job = fields
+        job["root"] = root.path
+        job["cwd"] = root.path
+        let id = try XCTUnwrap(session.submit(job, label: "pip test"))
         try await wait { self.session.phase == .idle && self.session.lastOutcome?.id == id }
         let output = session.output.map(\.text).joined()
         if needsPyPI, session.lastOutcome?.status == "failed",
@@ -45,9 +58,90 @@ final class PackageManagerTests: XCTestCase {
             .contains(where: { output.contains($0) }) {
             throw XCTSkip("PyPI is unreachable. \(output)")
         }
-        XCTAssertEqual(session.lastOutcome?.status, succeeds ? "finished" : "failed", "\(line)\n\(output)")
+        XCTAssertEqual(session.lastOutcome?.status, succeeds ? "finished" : "failed", "\(label)\n\(output)")
         XCTAssertFalse(output.contains("Traceback (most recent call last)"), output)
         return output
+    }
+
+    func testPipUsesWritableAppCacheWhenInstallingPip() async throws {
+        // The simulator may permit ~/.cache/pip, which fails on an iPhone.
+        // Check the actual path and write a probe via the embedded interpreter.
+        let caches = try XCTUnwrap(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
+        let expected = caches.appending(path: "python").resolvingSymlinksInPath().appending(path: "pip")
+        try await shell("pip cache dir > cache-path.txt")
+        let location = try String(contentsOf: root.appending(path: "cache-path.txt"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(URL(filePath: location).resolvingSymlinksInPath().path, expected.path)
+        let probe = """
+        from pathlib import Path
+        from tempfile import TemporaryFile
+        cache = Path(Path("cache-path.txt").read_text().strip())
+        cache.mkdir(parents=True, exist_ok=True)
+        with TemporaryFile(dir=cache) as file:
+            file.write(b"ok")
+            file.seek(0)
+            assert file.read() == b"ok"
+        """
+        try await shell("python -c '\(probe)'")
+        let output = try await shell("pip install pip --no-index")
+        XCTAssertTrue(output.contains("Requirement already satisfied: pip"), output)
+        XCTAssertFalse(output.contains("not owned or is not writable"), output)
+        XCTAssertFalse(output.contains("cache has been disabled"), output)
+    }
+
+    func testPipCacheOptionsOverrideDefaultForOneCommand() async throws {
+        func path(_ output: String) -> String {
+            URL(filePath: output.trimmingCharacters(in: .whitespacesAndNewlines)).resolvingSymlinksInPath().path
+        }
+        let baseline = try await shell("pip cache dir")
+        let custom = root.resolvingSymlinksInPath().appending(path: "custom-cache").path
+        try "[global]\ncache-dir = custom-cache\n".write(
+            to: root.appending(path: "pip.conf"), atomically: true, encoding: .utf8
+        )
+        let config = try await shell("PIP_CONFIG_FILE=pip.conf pip cache dir")
+        XCTAssertEqual(path(config), custom)
+        let environment = try await shell("PIP_CACHE_DIR=custom-cache python -m pip cache dir")
+        XCTAssertEqual(path(environment), custom)
+        let flag = try await shell("PIP_CACHE_DIR=another-cache pip --cache-dir custom-cache cache dir")
+        XCTAssertEqual(path(flag), custom)
+        let isolated = try await shell("PIP_CACHE_DIR=another-cache pip --isolated cache dir")
+        XCTAssertEqual(isolated, baseline)
+        let disabled = try await shell("pip cache dir --no-cache-dir", succeeds: false)
+        XCTAssertTrue(disabled.contains("cache is disabled"), disabled)
+        try await shell("PIP_NO_CACHE_DIR=1 pip cache dir", succeeds: false)
+        let next = try await shell("pip cache dir")
+        XCTAssertEqual(next, baseline)
+    }
+
+    func testLocalSelectionInstallsOnlySelectedBundleAndMissingDependencies() async throws {
+        let version = try String(contentsOf: root.appending(path: "packaging-version.txt"), encoding: .utf8)
+        let pinned = "packaging==\(version)"
+        try await shell("pip install --no-index -f . \(pinned)")
+        let before = try await shell("pip freeze")
+        XCTAssertFalse(before.contains("packaging=="), before)
+
+        // Our fixture depends on pip, available only in the app, and a new
+        // package available only from the local wheel directory.
+        try await install(pinned, localPackage: "Packaging")
+        let after = try await shell("pip freeze")
+        XCTAssertEqual(Set(after.split(separator: "\n").map(String.init)), [pinned, "piptest-keep==1.0"])
+        try await shell("python -c 'from local_selection_probe import value; assert value == 42'")
+        try await shell("pip check")
+        try await shell("rm packaging-\(version)-py3-none-any.whl")
+        try await install(pinned, localPackage: "packaging")
+        try await shell("pip uninstall -y packaging && pip install --no-index \(pinned)")
+        let cleaned = try await shell("pip freeze")
+        XCTAssertFalse(cleaned.contains("packaging=="), cleaned)
+    }
+
+    func testLocalSelectionRejectsPipAndMismatchedOrUnpinnedRequirements() async throws {
+        let blocked = try await install("pip==26.2.2", localPackage: "PiP", succeeds: false)
+        XCTAssertTrue(blocked.contains("includes its own pip"), blocked)
+        try await install("piptest-main==1.0", localPackage: "piptest-keep", succeeds: false)
+        try await install("piptest-main>=1.0", localPackage: "piptest-main", succeeds: false)
+        try await install("piptest-main==1.*", localPackage: "piptest-main", succeeds: false)
+        let after = try await shell("pip freeze")
+        XCTAssertTrue(after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, after)
     }
 
     func testInstallAndImportWithDependenciesFromPyPI() async throws {
@@ -151,6 +245,7 @@ final class PackageManagerTests: XCTestCase {
     }
 
     private static let fixtures = #"""
+    from importlib.metadata import version
     from pathlib import Path
     from pip._vendor.packaging.tags import sys_tags
     from zipfile import ZipFile
@@ -172,6 +267,8 @@ final class PackageManagerTests: XCTestCase {
 
     wheel('piptest-keep', '1.0', {'piptest/keep.py': 'value = "kept"\n'})
     deps = ('piptest-keep>=1', 'pip>=26')
+    Path('packaging-version.txt').write_text(version('packaging'))
+    wheel('packaging', version('packaging'), {'local_selection_probe.py': 'value = 42\n'}, deps)
     wheel('piptest-main', '1.0', {'piptest/main.py': 'answer = 42\n', 'piptest/obsolete.py': ''}, deps)
     wheel('piptest-main', '2.0', {'piptest/main.py': 'answer = 43\n'}, deps)
     pure = wheel('piptest-choice', '1.0', {'piptest/choice.py': 'value = 1'})

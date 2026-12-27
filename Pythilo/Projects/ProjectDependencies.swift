@@ -15,6 +15,12 @@ enum ProjectDependencies {
     static func refresh(_ project: Project) -> [String] {
         let fm = FileManager.default
         var packs = Set(project.requiredPacks)
+        // A project can install e.g. Django directly from PyPI. Its local
+        // copy takes precedence over Downloads on sys.path. Keep declared
+        // packs in the file for sharing or after the local wheel is removed.
+        let site = project.url.appending(path: ".pythilo/site-packages")
+        var provided = Set<String>()
+        var missing = Set<String>()
         let ignored = Set(["node_modules", ".git", ".pythilo", "__pycache__", "assets", "artifacts", ".venv", "venv"])
         guard let iterator = fm.enumerator(at: project.url, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return Array(packs).sorted() }
         let pattern = try? NSRegularExpression(pattern: "(?m)^\\s*(?:from\\s+([A-Za-z_][A-Za-z_0-9]*)[.\\s]|import\\s+([^\\n;#]+))")
@@ -49,7 +55,16 @@ enum ProjectDependencies {
             }
             for name in imports {
                 let local = fm.fileExists(atPath: project.url.appending(path: "\(name).py").path) || fm.fileExists(atPath: project.url.appending(path: "\(name)/__init__.py").path)
-                if let pack = modules[name], !local || name == "pythilo_finetune" || name == "finetune_projects" { packs.insert(pack) }
+                if let pack = modules[name], !local || name == "pythilo_finetune" || name == "finetune_projects" {
+                    if (pack == "runtime-web" || pack == "runtime-math"),
+                       name != "pydantic_core", name != "pydantic", name != "fastapi",
+                       fm.fileExists(atPath: site.appending(path: "\(name)/__init__.py").path) {
+                        provided.insert(pack)
+                    } else {
+                        missing.insert(pack)
+                        packs.insert(pack)
+                    }
+                }
                 if name == "pythilo_finetune" || name == "finetune_projects" {
                     packs.formUnion(["assets-finetune-data", "assets-bert-weights"])
                 }
@@ -59,6 +74,6 @@ enum ProjectDependencies {
         if result != project.requiredPacks.sorted(), let data = try? JSONEncoder().encode(result) {
             try? data.write(to: project.url.appending(path: "pythilo-packages.json"), options: .atomic)
         }
-        return result
+        return result.filter { !provided.contains($0) || missing.contains($0) }
     }
 }

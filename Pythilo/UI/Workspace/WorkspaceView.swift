@@ -71,7 +71,7 @@ struct WorkspaceView: View {
             Text(shareFailure ?? "")
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if model.project.requiredPacks.contains(where: { !contentStore.ready($0) }) {
+            if model.requiredPacks.contains(where: { !contentStore.ready($0) }) {
                 Button { showingDownloads = true } label: {
                     HStack {
                         Image(systemName: "arrow.down.circle")

@@ -79,13 +79,19 @@ open source (see [License](#license)).
 
 ### iOS automation
 
-Start with the **iOS automation** project template. Run a saved Python script
+Open **iOS automation** in Labs or New project for six examples and live
+previews of text and file output. Run a saved Python script
 from Apple Shortcuts, pass text and files through `sys.argv`, and return text
 or files to the next action. A script link opens the editor and asks before
 running. Local scripts can use native dialogs, sharing, the clipboard, speech,
 notifications, photo and contact pickers, location, motion, Reminders and
 project-specific Keychain storage. See the [automation guide](docs/IOS-AUTOMATION.md)
 for examples, permission boundaries and package installation.
+
+**Project actions → Packages** searches package names offline and loads release
+details from PyPI. Choose a compatible wheel to install it in this project.
+To refresh the bundled name index, run `python3 scripts/build-pypi-names.py`.
+The build uses the checked-in snapshot and requires no live index download.
 
 ### Downloads
 

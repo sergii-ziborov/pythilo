@@ -353,8 +353,19 @@ struct NewProjectSheet: View {
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("project-name")
                 }
+                Section {
+                    NavigationLink {
+                        AutomationLabView(store: store, projectName: name) { project in
+                            dismiss()
+                            onCreated(project)
+                        }
+                    } label: {
+                        AutomationEntryLabel()
+                    }
+                    .accessibilityIdentifier("template-automation")
+                }
                 Section("Start from") {
-                    ForEach(ProjectTemplate.all) { item in
+                    ForEach(ProjectTemplate.all.filter { $0.id != ProjectTemplate.automation.id }) { item in
                         Button {
                             template = item.id
                         } label: {

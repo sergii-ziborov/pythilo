@@ -1,8 +1,14 @@
 # Run Python from iOS
 
-Start with **Projects → New project → iOS automation**. The sample cleans up
-whitespace. Run it in Pythilo to type text, then copy or share the result.
-Use the same file from Shortcuts to send cleaned text to another action.
+Open **Labs → All → iOS automation** or **Projects → New project → iOS automation**.
+Choose **Clean text** or **Make a checklist**, edit the sample input and tap
+**Run preview**. Pythilo runs the Python code locally and shows the text or file
+it would return to Shortcuts. The preview leaves your projects untouched.
+
+Tap **View main.py** to inspect the script. **Create project** saves an editable
+copy, using the name you entered in New project. Tap **Run** in the editor to
+try the interactive version. The other four examples share a list, read a note
+aloud, inspect a selected photo and schedule a break reminder.
 
 ## Apple Shortcuts and the share sheet
 
@@ -135,7 +141,21 @@ share sheet is the entry point from other apps.
 
 ## Packages used by a script
 
-Use **Packages** to install requirements or use the project's terminal.
+In a project, open **Project actions → Packages**. Type at least two letters
+to search by name. For example, type `djan`, choose **Django** and review the
+available releases. The latest compatible stable wheel is selected by default.
+Select a different release to change the install button. **Show all** also
+lists pre-releases, withdrawn releases and builds that cannot run here.
+
+**Install** puts the selected version in this project's `.pythilo/site-packages`,
+even if Pythilo includes the same version. pip checks dependencies and can reuse
+packages from Downloads. Tap an installed package to change versions. Removing
+your project's copy leaves the included copy available.
+
+Name suggestions use a bundled snapshot of the PyPI index. For a new project
+on PyPI, type the full name and tap **Look up**. Releases and summaries come
+from PyPI. You can also enter requirements such as `requests>=2` directly,
+install `requirements.txt` or use the project's terminal.
 
 ```sh
 python -m pip install 'markdown-it-py>=4,<5'

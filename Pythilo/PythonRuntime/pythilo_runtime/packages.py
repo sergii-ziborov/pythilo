@@ -62,7 +62,15 @@ For NumPy, PyTorch and Pydantic, install their runtime packs in Downloads.
 """
 
 
-def pip(args, site):
+def pip(args, site, *, local_package=None):
+    if local_package is not None:
+        if args[:1] != ["install"] or not isinstance(local_package, str) or not local_package:
+            print("Select one package version to install in this project.", file=sys.stderr)
+            return 2
+        local_package = _key(local_package)
+        if local_package == "pip":
+            print("Pythilo includes its own pip. Update the app to update pip.", file=sys.stderr)
+            return 2
     if not args or args[0] in ("-h", "--help") or args == ["help"]:
         print(HELP.format(site=site), end="")
         return 0
@@ -86,7 +94,7 @@ def pip(args, site):
         if str(site) not in sys.path:
             sys.path.insert(0, str(site))
         with warnings.catch_warnings():
-            return _dispatch(args, site)
+            return _dispatch(args, site, local_package)
     except (ValueError, OSError) as error:
         print(f"pip: {error}", file=sys.stderr)
         return 1
@@ -95,7 +103,7 @@ def pip(args, site):
         _pip_lock.release()
 
 
-def _dispatch(args, site):
+def _dispatch(args, site, local_package):
     if args in (["list"], ["freeze"]):
         for dist in sorted(_distributions(site), key=lambda d: _key(d.name)):
             if args[0] == "freeze":
@@ -131,7 +139,7 @@ def _dispatch(args, site):
         return 2
     arguments = ["--no-input", "--disable-pip-version-check", "--no-color", *args[:len(args) - len(remaining)]]
     if name == "install":
-        command = _install_command(site, "--isolated" in args)
+        command = _install_command(site, "--isolated" in args, local_package)
     else:
         command = create_command(name, isolated="--isolated" in args)
     if name in ("install", "download", "wheel", "lock"):
@@ -144,6 +152,14 @@ def _dispatch(args, site):
         arguments.extend(["--path", str(site)])
     if name == "uninstall":
         command.run = lambda options, names: _uninstall(command, options, names, site)
+    # platformdirs treats iOS like Unix and defaults to ~/.cache/pip. The
+    # sandbox only allows writes in selected subdirectories of the app home.
+    # Use the host's Library/Caches/python directory as the default, before
+    # pip applies its config, environment and CLI overrides and checks access.
+    from . import cache_root
+
+    if cache_root:
+        command.parser.set_defaults(cache_dir=os.path.join(cache_root, "pip"))
     command.parser.prog = f"pip {name}"
     return _run_pip(command, [*arguments, *rest])
 
@@ -232,7 +248,7 @@ def _wheels_only(command):
     command.make_requirement_preparer = prepare
 
 
-def _install_command(site, isolated):
+def _install_command(site, isolated, local_package):
     from pip._internal.commands import install
     from pip._internal.exceptions import CommandError
 
@@ -241,6 +257,19 @@ def _install_command(site, isolated):
     install._IMPORT_AUDIT_HOOK_INSTALLED = True
 
     class ProjectInstall(install.InstallCommand):
+        def get_requirements(self, *args, **kwargs):
+            requirements = super().get_requirements(*args, **kwargs)
+            if local_package is not None:
+                # Only the version picker requests a project-local copy. Check
+                # pip's parsed input before changing any resolver candidates.
+                roots = [req for req in requirements if not req.constraint]
+                selected = roots[0] if len(roots) == 1 else None
+                specs = list(selected.req.specifier) if selected and selected.req else []
+                if (len(specs) != 1 or specs[0].operator != "==" or "*" in specs[0].version
+                        or _key(selected.name) != local_package or selected.extras or selected.markers):
+                    raise CommandError("Select one exact version of the named package, such as Django==6.0.0.")
+            return requirements
+
         def run(self, options, args):
             # Validate parsed options, including --target=..., -tDIR, config
             # values and unambiguous optparse abbreviations.
@@ -253,6 +282,8 @@ def _install_command(site, isolated):
                 raise CommandError("Project installations are limited to pure-Python wheels on iOS.")
             if options.abis or options.implementation or options.python_version:
                 raise CommandError("Use pip download to select a different Python version or ABI.")
+            if local_package and (options.ignore_installed or options.force_reinstall or options.only_dependencies):
+                raise CommandError("A project-local selection cannot override installation of all dependencies.")
             options.platforms = ["any"]
             self.ignore_installed = options.ignore_installed
             with TemporaryDirectory(dir=site.parent, prefix="pip-") as work:
@@ -289,6 +320,16 @@ def _install_command(site, isolated):
             # but never let pip uninstall anything from that environment.
             kwargs["ignore_installed"] = self.ignore_installed
             resolver = super().make_resolver(**kwargs)
+            if local_package:
+                # pip 26 snapshots installed distributions per resolver. Hide
+                # only the selected bundled copy in this snapshot. Dependencies
+                # and an existing copy in this project remain eligible as usual.
+                installed = getattr(getattr(resolver, "factory", None), "_installed_dists", None)
+                if not isinstance(installed, dict):
+                    raise CommandError("This resolver does not support selecting a project-local package.")
+                candidate = installed.get(local_package)
+                if candidate and (not candidate.location or Path(candidate.location).resolve() != site.resolve()):
+                    del installed[local_package]
             order = resolver.get_installation_order
 
             def stage_only(requirements):

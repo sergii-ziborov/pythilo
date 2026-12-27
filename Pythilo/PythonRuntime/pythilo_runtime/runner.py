@@ -351,7 +351,7 @@ def _perform(job):
                 print(f"pip: {error}", file=sys.stderr)
                 return {"status": "failed", "code": 2}
         site = os.path.join(job["root"], ".pythilo", "site-packages")
-        code = packages.pip(args, site) or 0
+        code = packages.pip(args, site, local_package=job.get("localPackage")) or 0
         return {"status": "finished" if code == 0 else "failed", "code": code}
     elif kind == "shell":
         from . import shell

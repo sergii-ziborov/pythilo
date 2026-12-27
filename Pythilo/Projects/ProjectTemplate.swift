@@ -17,7 +17,7 @@ struct ProjectTemplate: Identifiable, Sendable {
         }
     }
 
-    private static let ignore = ".pythilo/\n__pycache__/\n*.sqlite3\n"
+    fileprivate static let ignore = ".pythilo/\n__pycache__/\n*.sqlite3\n"
 
     static let all: [ProjectTemplate] = [blank, csvCleaner, automation, djangoNotes, flaskAPI, fastAPI, reactFastAPI, asgiAPI, notebook, pyTorch, coreML] + learningProjects + finetuning
 
@@ -32,49 +32,8 @@ struct ProjectTemplate: Identifiable, Sendable {
         ]
     )
 
-    static let automation = ProjectTemplate(
-        id: "automation",
-        title: "iOS automation",
-        summary: "Clean text from Shortcuts, a link or a dialog",
-        systemImage: "square.stack.3d.up",
-        files: [
-            "main.py": """
-            import sys
-            import shortcuts
-            import dialogs
-
-            # In Shortcuts, add Run Pythilo Script and pass text in Arguments.
-            text = " ".join(sys.argv[1:])
-            if not text and not shortcuts.is_running_shortcut():
-                text = dialogs.text_dialog("Text to clean", "Hello    from   Pythilo")
-
-            if text:
-                cleaned = " ".join(text.split())
-                print(cleaned)
-                if not shortcuts.is_running_shortcut():
-                    action = dialogs.alert("Clean text", cleaned, "Copy", "Share")
-                    if action == 1:
-                        import clipboard
-                        clipboard.set(cleaned)
-                    else:
-                        dialogs.share_text(cleaned)
-
-            """,
-            "README.md": """
-            # Clean text
-
-            Run main.py to try a dialog, the clipboard and the share sheet.
-            In the project menu, choose iOS automation to copy a link with arguments.
-
-            In Apple Shortcuts, add Run Pythilo Script. Select this project and
-            main.py. Set Arguments to Shortcut Input, then add Show Result.
-            Enable Show in Share Sheet in the shortcut details to accept text
-            selected in other apps. The script returns its printed text.
-
-            """,
-            ".gitignore": ignore,
-        ]
-    )
+    // Keep the original template ID for existing links and launch arguments.
+    static let automation = AutomationExample.cleanText.template
 
     static let csvCleaner = ProjectTemplate(
         id: "csv",
@@ -678,4 +637,198 @@ struct ProjectTemplate: Identifiable, Sendable {
             ".gitignore": ignore,
         ]
     )
+}
+
+/// Built-in examples have no download IDs. The preview, editor and README all
+/// use the same source and steps, even when opened from different tabs.
+struct AutomationExample: Identifiable, Hashable, Sendable {
+    enum Preview: Sendable {
+        case text, file
+
+        var sample: String {
+            switch self {
+            case .text: "Hello    from   Pythilo"
+            case .file: "Apples, Rice, Tea"
+            }
+        }
+    }
+
+    let id: String
+    let title: String
+    let icon: String
+    let summary: String
+    let steps: [String]
+    let source: String
+    var preview: Preview? = nil
+
+    var template: ProjectTemplate {
+        let guide = steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        return ProjectTemplate(
+            id: id, title: id == "automation" ? "iOS automation" : title,
+            summary: summary, systemImage: icon,
+            files: ["main.py": source + "\n", ".gitignore": ProjectTemplate.ignore,
+                    "README.md": "# \(title)\n\n\(summary)\n\n\(guide)\n"]
+        )
+    }
+
+    static let cleanText = AutomationExample(
+        id: "automation", title: "Clean text", icon: "text.alignleft",
+        summary: "Remove extra spaces and line breaks. In Pythilo, choose whether to copy or share the result.",
+        steps: [
+            "Create the project and tap Run to try the text dialog. You can also copy a run link from iOS automation in the project menu.",
+            "In Apple Shortcuts, add Run Pythilo Script. Choose the project and main.py, then set Arguments to Shortcut Input.",
+            "Add Show Result to display the cleaned text. Enable Show in Share Sheet in the shortcut’s details to accept text from other apps.",
+        ],
+        source: """
+        import sys
+        import shortcuts
+        import dialogs
+
+        # In Shortcuts, Arguments arrive in sys.argv.
+        text = " ".join(sys.argv[1:])
+        if not text and not shortcuts.is_running_shortcut():
+            text = dialogs.text_dialog("Text to clean", "Hello    from   Pythilo")
+
+        if text:
+            cleaned = " ".join(text.split())
+            print(cleaned)
+            if not shortcuts.is_running_shortcut():
+                action = dialogs.alert("Clean text", cleaned, "Copy", "Share")
+                if action == 1:
+                    import clipboard
+                    clipboard.set(cleaned)
+                else:
+                    dialogs.share_text(cleaned)
+        """, preview: .text
+    )
+
+    static let all: [AutomationExample] = [
+        cleanText,
+        AutomationExample(
+            id: "ios-checklist", title: "Make a checklist", icon: "checklist",
+            summary: "Turn a comma-separated list into a Markdown file that you can save in Files.",
+            steps: [
+                "Create the project and tap Run to enter a list and choose where to export it.",
+                "In Shortcuts, add Run Pythilo Script for Files. Choose this project and main.py, then pass your list in Arguments.",
+                "Add Save File to choose where the shortcut puts checklist.md.",
+            ],
+            source: #"""
+            import sys
+            import tempfile
+            from pathlib import Path
+            import dialogs
+            import shortcuts
+
+            text = ", ".join(sys.argv[1:])
+            if not shortcuts.is_running_shortcut():
+                text = dialogs.input_alert("Items", "Separate items with commas.", text or "Apples, Rice, Tea")
+            rows = [f"- [ ] {item.strip()}" for item in text.split(",") if item.strip()]
+            if rows:
+                data = ("\n".join(rows) + "\n").encode()
+                if shortcuts.is_running_shortcut():
+                    shortcuts.set_output_data(data, "checklist.md")
+                else:
+                    with tempfile.TemporaryDirectory(dir=".") as folder:
+                        path = Path(folder) / "checklist.md"
+                        path.write_bytes(data)
+                        if dialogs.export_document(path):
+                            print("Saved checklist.md")
+            """#, preview: .file
+        ),
+        AutomationExample(
+            id: "ios-choices", title: "Share a list", icon: "square.and.arrow.up",
+            summary: "Select items in a native dialog and share only the ones you chose.",
+            steps: [
+                "Create the project, then tap Run in Pythilo. Select a few items and confirm.",
+                "Choose a destination in the share sheet or cancel to keep the list to yourself.",
+                "Edit the items in main.py to make your own packing list.",
+            ],
+            source: #"""
+            import dialogs
+
+            items = ["Water", "Keys", "Charger", "Notebook"]
+            chosen = dialogs.list_dialog("Pack for the day", items, multiple=True)
+            if chosen:
+                text = "\n".join(f"• {item}" for item in chosen)
+                print(text)
+                dialogs.share_text(text)
+            """#
+        ),
+        AutomationExample(
+            id: "ios-speech", title: "Read aloud", icon: "speaker.wave.2",
+            summary: "Type a short note and hear it in the device’s default voice.",
+            steps: [
+                "Create the project and tap Run. Edit the message, then tap Speak to start the voice.",
+                "Tap Stop to interrupt. Change rate in main.py to compare a slower or faster voice.",
+            ],
+            source: """
+            import time
+            import dialogs
+            import speech
+
+            note = dialogs.input_alert("Read aloud", "What should I say?", "Ready for the day!", "Speak")
+            if note.strip():
+                speech.say(note, rate=0.5)
+                while speech.is_speaking():
+                    time.sleep(0.1)
+            """
+        ),
+        AutomationExample(
+            id: "ios-photo", title: "Inspect a photo", icon: "photo",
+            summary: "Check an image’s format and file size without giving a script access to your library.",
+            steps: [
+                "Create the project and tap Run. Pick a photo, or cancel to return without sharing one.",
+                "The script gets only the image you picked. It shows the file type and size without saving a copy to the project.",
+            ],
+            source: """
+            import dialogs
+            import photos
+
+            image = photos.pick_asset()
+            if image is not None:
+                data = image.get_image_data()
+                size = data.getbuffer().nbytes
+                dialogs.alert("Photo details", f"{data.uti} · {size:,} bytes")
+            """
+        ),
+        AutomationExample(
+            id: "ios-break", title: "Break timer", icon: "bell",
+            summary: "Schedule a local notification and reopen your script by tapping it.",
+            steps: [
+                "Create the project, tap Run and choose a delay. iOS may ask you to allow notifications.",
+                "Tap the notification to open main.py. Run again to replace the timer or cancel it.",
+            ],
+            source: """
+            import dialogs
+            import notification
+            import shortcuts
+
+            delays = {"In 1 minute": 60, "In 5 minutes": 300}
+            choice = dialogs.list_dialog("Break timer", [*delays, "Cancel timer"])
+            if choice == "Cancel timer":
+                notification.cancel("break")
+                print("Timer cancelled")
+            elif choice:
+                notification.schedule(
+                    "Time to take a break!", delay=delays[choice],
+                    action_url=shortcuts.pythilo_url(action="open"),
+                    identifier="break",
+                )
+                print("Break scheduled", choice.lower())
+            """
+        ),
+    ]
+
+    static func matching(_ query: String) -> AutomationExample? {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty || "iOS automation Apple Shortcuts".localizedCaseInsensitiveContains(term) { return cleanText }
+        return all.first { example in
+            let modules = example.source.split(separator: "\n")
+                .filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("import ") }
+                .map { $0.split(separator: " ").last.map(String.init) ?? "" }
+            return [example.title, example.summary, example.steps.joined(separator: " ")]
+                .contains { $0.localizedCaseInsensitiveContains(term) } ||
+                modules.contains { $0.localizedCaseInsensitiveContains(term) }
+        }
+    }
 }

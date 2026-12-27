@@ -88,6 +88,7 @@ final class RunSession {
 
     /// A project's terminal keeps its directory between commands.
     var onRunEnded: ((RunOutcome) -> Void)?
+    var onRequirementsChecked: ((Project, [String]) -> Void)?
     var onProblems: ((String, String, [PythonProblem]) -> Void)?
     var onCompletions: ((String, [PythonCompletion]) -> Void)?
     var onCell: ((CellEvent) -> Void)?
@@ -205,14 +206,21 @@ final class RunSession {
         return (first == "python" || first == "python3") && words.dropFirst().elementsEqual(["-m", "pip"])
     }
 
+    /// Keep the open workspace in sync even when a new import blocks the run
+    /// before it starts and there will be no run-ended notification.
+    private func requiredPacks(at root: String) -> [String] {
+        let project = Project(url: URL(filePath: root))
+        let projectsRoot = ProjectStore.shared.root.standardizedFileURL.path + "/"
+        guard project.url.standardizedFileURL.path.hasPrefix(projectsRoot) else { return project.requiredPacks }
+        let requirements = ProjectDependencies.refresh(project)
+        onRequirementsChecked?(project, requirements)
+        return requirements
+    }
+
     /// The offline packages a job needs and does not have. Says so in the sink.
     private func missingPackagesNote(for job: [String: Any], sink: (any TerminalOutputSink)?) -> String? {
         guard !Self.isPackageCommand(job), let root = job["root"] as? String else { return nil }
-        let project = Project(url: URL(filePath: root))
-        let projectsRoot = ProjectStore.shared.root.standardizedFileURL.path + "/"
-        let requirements = project.url.standardizedFileURL.path.hasPrefix(projectsRoot)
-            ? ProjectDependencies.refresh(project) : project.requiredPacks
-        guard requirements.contains(where: { !ContentStore.shared.ready($0) }) else { return nil }
+        guard requiredPacks(at: root).contains(where: { !ContentStore.shared.ready($0) }) else { return nil }
         let note = "This project's offline packages are not downloaded. Open Project downloads and tap Download project packages. Nothing is downloaded by Run. Once the download finishes, this project can run offline.\n"
         sink?.appendOutput(.system, note)
         return note
@@ -388,12 +396,7 @@ final class RunSession {
         if channel == .terminal, terminalSink == nil { terminalSink = defaultTerminalSink }
         // The package manager must work before optional runtime packs are ready.
         if !Self.isPackageCommand(job), let root = job["root"] as? String {
-            let project = Project(url: URL(filePath: root))
-            let projectsRoot = ProjectStore.shared.root.standardizedFileURL.path + "/"
-            let requirements = project.url.standardizedFileURL.path.hasPrefix(projectsRoot)
-                ? ProjectDependencies.refresh(project) : project.requiredPacks
-            let missing = requirements.filter { !ContentStore.shared.ready($0) }
-            if !missing.isEmpty {
+            if requiredPacks(at: root).contains(where: { !ContentStore.shared.ready($0) }) {
                 let text = "This project's offline packages are not downloaded. Open Project downloads and tap Download project packages. Nothing is downloaded by Run. Once the download finishes, this project can run offline.\n"
                 if channel == .terminal { noteTerminal(text, to: terminalSink) } else { note(text) }
                 terminalSink = nil

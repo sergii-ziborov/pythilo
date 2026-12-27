@@ -54,7 +54,21 @@ struct LabsView: View {
                         .padding(.vertical, 2)
                     }
                     .scrollClipDisabled()
-                    if sections.allSatisfy({ matching($0).isEmpty }) {
+                    let automation = selected == nil ? AutomationExample.matching(query) : nil
+                    if let automation {
+                        Button { path.append(automation) } label: {
+                            HStack(spacing: 8) {
+                                AutomationEntryLabel()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                                    .foregroundStyle(AppTheme.muted)
+                            }
+                            .padding(12)
+                            .panelCard(cornerRadius: 16)
+                        }
+                        .buttonStyle(.app)
+                        .accessibilityIdentifier("labs-ios-automation")
+                    }
+                    if automation == nil && sections.allSatisfy({ matching($0).isEmpty }) {
                         ContentUnavailableView.search(text: query)
                     }
                     ForEach(sections, id: \.self) { section in
@@ -96,6 +110,9 @@ struct LabsView: View {
             .toolbar { DownloadsLink() }
             .searchable(text: $query, prompt: "Search all labs")
             .onChange(of: query) { collapsedSearchTopics = [] }
+            .navigationDestination(for: AutomationExample.self) { example in
+                AutomationLabView(initial: example, onCreated: onOpenProject)
+            }
             .navigationDestination(for: String.self) { id in
                 LabDestination(id: id)
             }

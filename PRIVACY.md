@@ -12,6 +12,11 @@ and training results are not uploaded. Installed content works offline.
 The app also contacts services when you use `pip install`, npm, Git over HTTPS,
 shared rooms, or network access in your own code.
 
+Packages searches a local list of names as you type. To preview a result or
+show its versions, Pythilo requests the package name from pypi.org. An exact
+lookup sends the name you select. Your project files and the contents of
+your requirements file are not sent for suggestions.
+
 When you share a project with an AI client, the client connects directly to this
 device over your local network with a token that ends when you stop sharing. It
 sees that one project, and only does what you allow on the sharing screen. What
