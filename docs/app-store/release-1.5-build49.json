@@ -1,0 +1,55 @@
+{
+ "observedAt": "2026-12-27T11:24:12.880Z",
+ "app": "6829637526",
+ "version": "1.5",
+ "build": "49",
+ "archiveSourceCommit": "e336505eab7ffb713842fccd646c26c0f6629d6f",
+ "testFlight": {
+  "buildId": "913e916f-36a2-4294-816d-aa0882ea9521",
+  "processingState": "VALID",
+  "internalBuildState": "IN_BETA_TESTING",
+  "group": "Pythilo Internal",
+  "notes": "docs/app-store/testflight-49.json (en-US, ru)"
+ },
+ "appStoreVersion": {
+  "id": "e18969d8-edb4-4398-8d57-0096bdf72db7",
+  "state": "WAITING_FOR_REVIEW",
+  "releaseType": "MANUAL",
+  "selectedBuild": "49",
+  "metadata": "Verified the en-US description, promotional text, keywords, URLs, release notes and review notes against docs/app-store/en-US.json.",
+  "screenshots": {
+   "APP_IPHONE_67": 7,
+   "APP_IPAD_PRO_3GEN_129": 2
+  }
+ },
+ "reviewSubmission": {
+  "id": "966ce95d-2115-49e4-b7f8-8e6e97bafb93",
+  "state": "WAITING_FOR_REVIEW",
+  "submittedDate": "2026-12-27T11:23:54.929Z",
+  "items": [
+   "appStoreVersion 1.5"
+  ]
+ },
+ "liveVersion": {
+  "version": "1.4.2",
+  "build": "46",
+  "state": "READY_FOR_SALE"
+ },
+ "tests": [
+  {
+   "simulator": "iPhone 17 Pro",
+   "os": "27.2",
+   "passed": 155,
+   "failed": 0,
+   "skipped": 0
+  },
+  {
+   "simulator": "iPhone 13 mini",
+   "os": "26.5",
+   "passed": 16,
+   "failed": 0,
+   "skipped": 0
+  }
+ ],
+ "hardwareTesting": "No physical-device run for build 49."
+}
