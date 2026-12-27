@@ -65,17 +65,24 @@ final class AutomationLibraryUITests: XCTestCase {
         capture(app, "automation-photos")
         app.buttons["automation-example-ios-qr-create"].tap()
         tapVisiblePadding(preview, in: app)
-        XCTAssertTrue(app.images["automation-image"].waitForExistence(timeout: 25))
+        let image = app.images["automation-image"]
+        XCTAssertTrue(image.waitForExistence(timeout: 25))
+        XCTAssertEqual(image.label, "code.png")
         let export = app.buttons["automation-export"]
         XCTAssertTrue(export.waitForExistence(timeout: 5))
         XCTAssertTrue(export.isHittable)
         capture(app, "automation-qr")
         export.tap()
         let save = app.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        XCTAssertTrue(save.waitForExistence(timeout: 25))
+        // Files can expose the save action without an editable filename
+        // (iOS 27). Check both the actual preview name and the picker.
         let filename = app.textFields["DOCPicker.filenameTextField"].firstMatch
-        XCTAssertTrue(filename.waitForExistence(timeout: 5))
-        XCTAssertTrue((filename.value as? String)?.hasPrefix("code") == true)
+        if filename.waitForExistence(timeout: 5) {
+            XCTAssertTrue((filename.value as? String)?.hasPrefix("code") == true)
+        } else {
+            XCTAssertTrue(app.buttons["DOCPicker.actionButton"].firstMatch.isHittable)
+        }
         capture(app, "automation-export")
         // Files on iOS 26 can present just a grabber instead of a Cancel button.
         if app.buttons["Cancel"].firstMatch.exists && app.buttons["Cancel"].firstMatch.isHittable {
