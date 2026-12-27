@@ -26,6 +26,13 @@ Git tokens are kept in the Keychain, on this device only.
 
 ## Scripts and iOS
 
+The iOS automation catalog stores favorite project IDs on this device.
+Photo previews process the image you select on the device. Pythilo removes
+the temporary input copies when the preview ends. QR links are shown as
+text and never opened automatically. Copy, Share and Save to Files require
+an explicit action. The built-in resize example leaves GPS tags out of
+the new JPEG and preserves the original.
+
 When you configure a Shortcuts action, Shortcuts can show your project names
 and receives the text or files your script returns. Input files are copied
 temporarily and removed at the end of the run. A script link includes the

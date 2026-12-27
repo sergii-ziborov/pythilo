@@ -79,8 +79,10 @@ open source (see [License](#license)).
 
 ### iOS automation
 
-Open **iOS automation** in Labs or New project for six examples and live
-previews of text and file output. Run a saved Python script
+Open **iOS automation** in Labs or New project. **All 26** opens a searchable
+catalog with favorites and a filter for 15 live previews. Extract text from
+a photo, make or scan a QR code, export a CSV, or build a reminder workflow.
+Run a saved Python script
 from Apple Shortcuts, pass text and files through `sys.argv`, and return text
 or files to the next action. A script link opens the editor and asks before
 running. Local scripts can use native dialogs, sharing, the clipboard, speech,

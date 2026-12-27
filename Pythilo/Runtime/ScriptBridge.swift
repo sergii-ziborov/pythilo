@@ -61,6 +61,10 @@ final class ScriptBridge {
         let value: Any
         if op == "shortcuts.active" {
             value = shortcut != nil
+        } else if op.hasPrefix("media.") {
+            // Only transforms the bytes supplied by the script. No picker,
+            // file access or other interactive service runs in a Shortcut.
+            return try await ScriptMedia(op, arguments).result()
         } else if let shortcut {
             // An unattended action has no presenter or interactive permissions.
             if op == "console.background" { value = true }

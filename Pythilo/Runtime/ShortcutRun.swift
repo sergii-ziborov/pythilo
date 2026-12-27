@@ -16,7 +16,7 @@ final class ShortcutRun {
         case files([File])
     }
 
-    static let fileLimit = 8 * 1024 * 1024
+    nonisolated static let fileLimit = 8 * 1024 * 1024
     private static let textLimit = 400_000
     private let wantsFiles: Bool
     private var explicit: Output?

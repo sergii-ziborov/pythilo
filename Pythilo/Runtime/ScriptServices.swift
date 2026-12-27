@@ -26,6 +26,25 @@ enum ScriptServices {
         if center.delegate == nil { center.delegate = notifications }
     }
 
+    /// A preview only receives a temporary copy of the photo picked here.
+    /// Its picker and cleanup are independent of any running script.
+    static func pickPreviewPhoto() async throws -> ShortcutRun.File? {
+        let picker = ScriptPhotoPicker()
+        defer { picker.finish() }
+        guard let selected = try await picker.select(multi: false).first,
+              let path = selected["path"] else { return nil }
+        let type = selected["uti"].flatMap { UTType($0) }
+        let data = try await Task.detached(priority: .userInitiated) {
+            let file = try FileHandle(forReadingFrom: URL(filePath: path))
+            defer { try? file.close() }
+            let data = try file.read(upToCount: ShortcutRun.fileLimit + 1) ?? Data()
+            try ScriptImage.validate(data)
+            return data
+        }.value
+        try Task.checkCancellation()
+        return .init(data: data, filename: "photo." + (type?.preferredFilenameExtension ?? "img"), type: type)
+    }
+
     static func handle(_ op: String, _ arguments: [String: Any]) async throws -> Any {
         try Task.checkCancellation()
         if op.hasPrefix("notification.") {

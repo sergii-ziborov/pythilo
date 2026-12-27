@@ -1,14 +1,29 @@
 # Run Python from iOS
 
 Open **Labs → All → iOS automation** or **Projects → New project → iOS automation**.
-Choose **Clean text** or **Make a checklist**, edit the sample input and tap
-**Run preview**. Pythilo runs the Python code locally and shows the text or file
-it would return to Shortcuts. The preview leaves your projects untouched.
+Swipe through the categories or tap **All 26** to search by project, task or
+module. Tap a star to keep a project in **Favorites** on this device.
+The **Preview** filter lists 15 projects you can try without creating a folder.
+
+| Category | Examples |
+| --- | --- |
+| Photos & QR | Photo to text, Make a QR code, Read QR codes, Resize a photo, Inspect a photo |
+| Daily tools | Add a reminder, Today’s agenda, Journal entry, Time blocks, Break timer |
+| Files & data | Make a checklist, JSON to CSV, Spending report, Split a bill, Calendar event |
+| Device | Contact snippet, Drop a pin, Pocket level, Daily alert, Read aloud |
+| Text & links | Clean text, Clean a link, Extract links, Reading time, Markdown note, Share a list |
+
+For **Make a QR code**, replace the sample URL with a link or a message and
+tap **Run preview**. Use **Save to Files** for the PNG. To extract text from
+a screenshot, select **Photo to text** and tap **Choose photo**. Review the
+result before copying or sharing it. The photo stays out of your project.
+The same script runs locally for a preview and a Shortcuts action.
 
 Tap **View main.py** to inspect the script. **Create project** saves an editable
 copy, using the name you entered in New project. Tap **Run** in the editor to
-try the interactive version. The other four examples share a list, read a note
-aloud, inspect a selected photo and schedule a break reminder.
+try the interactive version. Projects using live sensors, notification schedules,
+contacts or Reminders require an interactive run. For example, **Daily alert**
+lets you replace or turn off the repeating notification from the same project.
 
 ## Apple Shortcuts and the share sheet
 
@@ -109,6 +124,7 @@ app's file and network permissions. Only run code you trust.
 | `console` | Alerts, secure input, HUD messages, `clear()`, `is_in_background()`, `quicklook(path)` and `open_in(path)` for project files. |
 | `speech` | `say(text, language="en-US", rate=0.5)`, `get_synthesis_languages()`, `is_speaking()`, `stop()`. |
 | `photos` | `pick_image()` returns encoded bytes. `pick_asset(multi=True)` selects up to ten photos. Each asset's `get_image_data()` returns a file-like object with a `uti`. |
+| `ios_media` | Use `recognize_text(image)`, `read_qr(image)`, `image_info(image)` and `resize(image, max_side=1280, quality=0.8)` with PNG, JPEG or HEIC bytes. `make_qr(text)` returns PNG bytes. |
 | `contacts` | `pick_person()` returns one selected contact, including names, organization and labeled phone and email pairs. Cancel returns `None`. |
 | `location` | `start_updates()`, `get_location()`, `stop_updates()`, `is_authorized()`. The first sample may take time. |
 | `motion` | Start and stop updates. Read gravity, attitude, user acceleration and magnetic field. Hardware support varies. |
@@ -120,6 +136,26 @@ Pythilo asks for access to location, Reminders and project passwords on each
 run that requests them. iOS controls system permissions. Photo and contact
 pickers expose only what you choose. Stop cancels open script dialogs and ends
 sensor updates. Notifications already scheduled remain active after a run.
+
+The `ios_media` functions also work in a Shortcuts action. They process
+supplied bytes locally. Use one image of up to 8 MiB and 25 megapixels.
+The QR generator accepts up to 2,000 UTF-8 bytes. Reading a QR code returns
+a list of strings and leaves links unopened. Resizing returns a separate JPEG
+without the original photo's metadata.
+
+For example, connect **Select Photos** to **Run Pythilo Script**, choose
+one picture as **Input Files**, leave **Arguments** empty and add **Show Result**.
+
+```python
+from pathlib import Path
+import sys
+import ios_media
+import shortcuts
+
+photo = Path(sys.argv[1]).read_bytes()
+text = ios_media.recognize_text(photo)
+shortcuts.set_output_text(text or "No text found")
+```
 
 ```python
 import notification

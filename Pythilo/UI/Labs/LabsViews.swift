@@ -58,7 +58,7 @@ struct LabsView: View {
                     if let automation {
                         Button { path.append(automation) } label: {
                             HStack(spacing: 8) {
-                                AutomationEntryLabel()
+                                AutomationEntryLabel(match: query.isEmpty ? nil : automation)
                                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                                     .foregroundStyle(AppTheme.muted)
                             }

@@ -359,7 +359,13 @@ private final class ScriptInputController: UIViewController, UITableViewDataSour
             let size = min(max(args["size"] as? Double ?? 16, 1), 256)
             editor.font = UIFont(name: name, size: size) ?? .systemFont(ofSize: size)
             editor.text = args["text"] as? String
-            if let enabled = args["autocorrection"] as? Bool { editor.autocorrectionType = enabled ? .yes : .no }
+            if let enabled = args["autocorrection"] as? Bool {
+                editor.autocorrectionType = enabled ? .yes : .no
+                if !enabled {
+                    editor.smartQuotesType = .no
+                    editor.smartDashesType = .no
+                }
+            }
             if let enabled = args["spelling"] as? Bool { editor.spellCheckingType = enabled ? .yes : .no }
             editor.autocapitalizationType = UITextAutocapitalizationType(rawValue: args["capitalization"] as? Int ?? 2) ?? .sentences
             selection = { editor.text ?? "" }
